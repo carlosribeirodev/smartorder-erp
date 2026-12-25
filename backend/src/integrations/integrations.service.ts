@@ -6,11 +6,15 @@ import {
 } from '@prisma/client';
 import * as crypto from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { ScenariosService } from '../scenarios/scenarios.service';
 import { EnqueueIntegrationMessageDto } from './dto/integrations.dto';
 
 @Injectable()
 export class IntegrationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly scenariosService: ScenariosService,
+  ) {}
 
   async listMessages(filters?: {
     queueName?: string;
@@ -106,7 +110,10 @@ export class IntegrationsService {
     const correlationId =
       dto.correlationId?.trim() || `corr-${code.toLowerCase()}-${Date.now()}`;
     const format = dto.payloadFormat ?? IntegrationFormat.JSON;
-    const failed = Boolean(dto.simulateFailure);
+    const scenario = await this.scenariosService.getActiveState();
+    const forcedByScenario =
+      scenario.effectiveExternalTimeout && dto.queueName.trim() === 'external.partner.outbox';
+    const failed = Boolean(dto.simulateFailure) || forcedByScenario;
 
     const responseBody = failed
       ? format === IntegrationFormat.XML

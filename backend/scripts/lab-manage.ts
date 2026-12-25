@@ -75,6 +75,8 @@ export function evaluateLocalLabSafety(env: Record<string, string | undefined>):
 
 async function wipeOperationalData(prisma: PrismaClient) {
   // Ordem respeitando chaves estrangeiras sem usar DROP SCHEMA (preserva migrations)
+  await prisma.scenarioHistory.deleteMany();
+  await prisma.scenarioState.deleteMany();
   await prisma.integrationLog.deleteMany();
   await prisma.integrationMessage.deleteMany();
   await prisma.ticketHistory.deleteMany();

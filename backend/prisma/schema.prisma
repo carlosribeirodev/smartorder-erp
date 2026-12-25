@@ -112,6 +112,7 @@ model User {
   approvedPurchases   PurchaseOrder[]    @relation("PurchaseOrderApprover")
   paidPayables        Payable[]          @relation("PayablePayer")
   integrationLogs     IntegrationLog[]   @relation("IntegrationLogActor")
+  scenarioChanges     ScenarioHistory[]  @relation("ScenarioHistoryActor")
 }
 
 model Customer {
@@ -293,6 +294,28 @@ model IntegrationLog {
 
   @@index([messageId, createdAt])
   @@index([correlationId, createdAt])
+}
+
+model ScenarioState {
+  id                 String   @id @default("active")
+  activeScenarioCode String   @default("STANDARD")
+  versionTag         String   @default("2.0.0-standard")
+  paramsJson         Json?
+  updatedById        String?
+  updatedAt          DateTime @updatedAt
+}
+
+model ScenarioHistory {
+  id           String   @id @default(cuid())
+  fromScenario String
+  toScenario   String
+  actorId      String?
+  notes        String
+  createdAt    DateTime @default(now())
+
+  actor        User?    @relation("ScenarioHistoryActor", fields: [actorId], references: [id])
+
+  @@index([createdAt])
 }
 
 model SalesOrder {

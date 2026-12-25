@@ -9,7 +9,8 @@ export type NavTab =
   | 'finance'
   | 'supply'
   | 'purchasing'
-  | 'integrations';
+  | 'integrations'
+  | 'scenarios';
 
 interface DocumentFlowProps {
   orderCode?: string | null;

@@ -10,6 +10,7 @@ import { LoginPage } from './pages/LoginPage';
 import { MasterInventoryPage } from './pages/MasterInventoryPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { PurchasingPayablesPage } from './pages/PurchasingPayablesPage';
+import { ScenariosPage } from './pages/ScenariosPage';
 import { ServiceDeskPage } from './pages/ServiceDeskPage';
 import type {
   Customer,
@@ -22,6 +23,7 @@ import type {
   PurchaseOrder,
   ReceivablesResponse,
   SalesOrder,
+  ScenarioManifest,
   Supplier,
   User,
 } from './types/erp';
@@ -41,6 +43,7 @@ export const App: React.FC = () => {
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
   const [payablesData, setPayablesData] = useState<PayablesResponse | null>(null);
   const [integrationsData, setIntegrationsData] = useState<IntegrationsResponse | null>(null);
+  const [scenarioManifest, setScenarioManifest] = useState<ScenarioManifest | null>(null);
   const [incidentsData, setIncidentsData] = useState<IncidentsResponse | null>(null);
   const [orders, setOrders] = useState<SalesOrder[]>([]);
   const [invoicesData, setInvoicesData] = useState<InvoicesResponse | null>(null);
@@ -57,7 +60,7 @@ export const App: React.FC = () => {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [u, c, prod, sup, invt, pos, ap, integ, inc, ord, inv, rec] = await Promise.all([
+      const [u, c, prod, sup, invt, pos, ap, integ, scn, inc, ord, inv, rec] = await Promise.all([
         api.listUsers(),
         api.listCustomers(),
         api.listProducts(),
@@ -66,6 +69,7 @@ export const App: React.FC = () => {
         api.listPurchaseOrders(),
         api.listPayables(),
         api.listIntegrationMessages(),
+        api.getScenarioManifest(),
         api.listIncidents(),
         api.listOrders(),
         api.listInvoices(),
@@ -79,6 +83,7 @@ export const App: React.FC = () => {
       setPurchaseOrders(pos);
       setPayablesData(ap);
       setIntegrationsData(integ);
+      setScenarioManifest(scn);
       setIncidentsData(inc);
       setOrders(ord);
       setInvoicesData(inv);
@@ -321,6 +326,15 @@ export const App: React.FC = () => {
         <IntegrationsPage
           integrationsData={integrationsData}
           focusCode={focusCode}
+          onRefreshAll={refreshAll}
+        />
+      )}
+
+      {activeTab === 'scenarios' && (
+        <ScenariosPage
+          manifest={scenarioManifest}
+          currentUser={currentUser}
+          onNavigate={handleNavigate}
           onRefreshAll={refreshAll}
         />
       )}

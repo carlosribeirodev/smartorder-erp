@@ -381,3 +381,31 @@ export interface IntegrationsResponse {
   };
   items: IntegrationMessage[];
 }
+
+export interface ScenarioManifest {
+  erpVersion: string;
+  activeScenarioCode: string;
+  versionTag: string;
+  activeScenarioName: string;
+  updatedAt: string;
+  catalog: {
+    code: string;
+    versionTag: string;
+    name: string;
+    description: string;
+  }[];
+  challenges: {
+    code: string;
+    ticketCode: string;
+    title: string;
+    completed: boolean;
+  }[];
+  history: {
+    id: string;
+    fromScenario: string;
+    toScenario: string;
+    notes: string;
+    createdAt: string;
+    actor?: User | null;
+  }[];
+}

@@ -48,6 +48,8 @@ export class InMemoryPrismaService {
   payables: any[] = [];
   integrationMessages: any[] = [];
   integrationLogs: any[] = [];
+  scenarioStateRow: any = null;
+  scenarioHistories: any[] = [];
 
   constructor() {
     this.resetAndSeed();
@@ -890,6 +892,16 @@ export class InMemoryPrismaService {
         createdAt: daysAgo(1),
       },
     ];
+
+    this.scenarioStateRow = {
+      id: 'active',
+      activeScenarioCode: 'STANDARD',
+      versionTag: '2.0.0-standard',
+      paramsJson: {},
+      updatedById: null,
+      updatedAt: daysAgo(1),
+    };
+    this.scenarioHistories = [];
   }
 
   private hydrateOrder(order: any, include?: any): any {
@@ -1280,6 +1292,41 @@ export class InMemoryPrismaService {
     create: async ({ data }: any) => {
       const row = { id: nextId('ilog'), createdAt: new Date(), ...data };
       this.integrationLogs.push(row);
+      return row;
+    },
+  };
+
+  scenarioState = {
+    findUnique: async ({ where }: any) =>
+      this.scenarioStateRow && this.scenarioStateRow.id === where.id ? { ...this.scenarioStateRow } : null,
+    create: async ({ data }: any) => {
+      this.scenarioStateRow = { updatedAt: new Date(), ...data };
+      return { ...this.scenarioStateRow };
+    },
+    upsert: async ({ update, create }: any) => {
+      if (this.scenarioStateRow) {
+        this.scenarioStateRow = { ...this.scenarioStateRow, ...update, updatedAt: new Date() };
+      } else {
+        this.scenarioStateRow = { updatedAt: new Date(), ...create };
+      }
+      return { ...this.scenarioStateRow };
+    },
+  };
+
+  scenarioHistory = {
+    findMany: async ({ include, take }: any = {}) => {
+      let rows = [...this.scenarioHistories].sort(
+        (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+      );
+      if (take) rows = rows.slice(0, take);
+      return rows.map((h) => ({
+        ...h,
+        actor: include?.actor ? this.users.find((u) => u.id === h.actorId) ?? null : undefined,
+      }));
+    },
+    create: async ({ data }: any) => {
+      const row = { id: nextId('sch'), createdAt: new Date(), ...data };
+      this.scenarioHistories.push(row);
       return row;
     },
   };

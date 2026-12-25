@@ -12,6 +12,7 @@ import type {
   Receivable,
   ReceivablesResponse,
   SalesOrder,
+  ScenarioManifest,
   Supplier,
   SupportTicket,
   TicketPriority,
@@ -360,4 +361,12 @@ export const api = {
         method: 'POST',
       },
     ),
+
+  // Cenários Reproduzíveis & Versões
+  getScenarioManifest: () => request<ScenarioManifest>('/scenarios/manifest'),
+  activateScenario: (body: { scenarioCode: string; notes?: string }) =>
+    request<ScenarioManifest>('/scenarios/activate', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 };

@@ -11,6 +11,7 @@ import { MasterDataModule } from './master-data/master-data.module';
 import { OrdersModule } from './orders/orders.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { PurchasingModule } from './purchasing/purchasing.module';
+import { ScenariosModule } from './scenarios/scenarios.module';
 import { UsersModule } from './users/users.module';
 
 @Controller('health')
@@ -37,6 +38,7 @@ class HealthController {
     InventoryModule,
     PurchasingModule,
     IntegrationsModule,
+    ScenariosModule,
     IncidentsModule,
     OrdersModule,
     FiscalModule,
