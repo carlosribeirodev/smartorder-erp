@@ -1,0 +1,699 @@
+import {
+  InvoiceStatus,
+  OrderStatus,
+  ReceivableStatus,
+  TicketStatus,
+  UserRole,
+} from '@prisma/client';
+
+let seq = 1;
+function nextId(prefix: string): string {
+  seq += 1;
+  return `${prefix}-${seq}`;
+}
+
+/**
+ * Implementação em memória compatível com o subconjunto do PrismaService usado nos módulos,
+ * pré-populada com o cenário da SmartDistribuidora para testes de integração HTTP determinísticos.
+ */
+export class InMemoryPrismaService {
+  users: any[] = [];
+  customers: any[] = [];
+  salesOrders: any[] = [];
+  salesOrderItems: any[] = [];
+  orderHistories: any[] = [];
+  supportTickets: any[] = [];
+  simulatedInvoices: any[] = [];
+  invoiceAttempts: any[] = [];
+  receivables: any[] = [];
+
+  constructor() {
+    this.resetAndSeed();
+  }
+
+  resetAndSeed() {
+    seq = 1;
+    const now = new Date('2026-02-15T12:00:00.000Z');
+    const daysAgo = (d: number) => new Date(now.getTime() - d * 24 * 60 * 60 * 1000);
+
+    this.users = [
+      {
+        id: 'user-mariana',
+        name: 'Mariana Souza',
+        email: 'mariana.souza@smartdistribuidora.example',
+        role: UserRole.SALES_REP,
+        department: 'Comercial / Vendas Externas',
+        createdAt: daysAgo(30),
+      },
+      {
+        id: 'user-carlos',
+        name: 'Carlos Mendes',
+        email: 'carlos.mendes@smartdistribuidora.example',
+        role: UserRole.SALES_MANAGER,
+        department: 'Gerência Comercial',
+        createdAt: daysAgo(30),
+      },
+      {
+        id: 'user-ana',
+        name: 'Ana Paula Costa',
+        email: 'ana.costa@smartdistribuidora.example',
+        role: UserRole.SALES_MANAGER,
+        department: 'Gerência Regional de Vendas',
+        createdAt: daysAgo(30),
+      },
+      {
+        id: 'user-fernanda',
+        name: 'Fernanda Lima',
+        email: 'fernanda.lima@smartdistribuidora.example',
+        role: UserRole.FISCAL_ANALYST,
+        department: 'Controladoria Fiscal (Simulada)',
+        createdAt: daysAgo(30),
+      },
+      {
+        id: 'user-rafael',
+        name: 'Rafael Oliveira',
+        email: 'rafael.oliveira@smartdistribuidora.example',
+        role: UserRole.FINANCE_ANALYST,
+        department: 'Financeiro / Contas a Receber',
+        createdAt: daysAgo(30),
+      },
+    ];
+
+    this.customers = [
+      {
+        id: 'cust-horizonte',
+        name: 'Mercado Horizonte Ltda.',
+        taxId: '23456789000110',
+        stateRegistration: '123456789110',
+        state: 'SP',
+        city: 'São Paulo',
+        createdAt: daysAgo(30),
+      },
+      {
+        id: 'cust-estrela',
+        name: 'Supermercado Estrela do Sul Ltda.',
+        taxId: '34567890000122',
+        stateRegistration: '9012345678',
+        state: 'PR',
+        city: 'Curitiba',
+        createdAt: daysAgo(30),
+      },
+      {
+        id: 'cust-vale-verde',
+        name: 'Atacadão Vale Verde S.A.',
+        taxId: '45678901000133',
+        stateRegistration: '0623456780099',
+        state: 'MG',
+        city: 'Belo Horizonte',
+        createdAt: daysAgo(30),
+      },
+    ];
+
+    this.salesOrders = [
+      {
+        id: 'order-so-1041',
+        code: 'SO-1041',
+        customerId: 'cust-vale-verde',
+        salespersonId: 'user-mariana',
+        subtotalCents: 180000,
+        discountBps: 800,
+        discountAmountCents: 14400,
+        totalCents: 165600,
+        status: OrderStatus.APPROVED,
+        approvalRequired: false,
+        approvedById: null,
+        approvedAt: daysAgo(20),
+        decisionNotes: 'Aprovação automática (800 bps).',
+        defaultCfop: '6102',
+        defaultNcm: '22021000',
+        defaultTaxRateBps: 1200,
+        paymentTermDays: 15,
+        createdAt: daysAgo(20),
+        updatedAt: daysAgo(20),
+      },
+      {
+        id: 'order-so-1042',
+        code: 'SO-1042',
+        customerId: 'cust-horizonte',
+        salespersonId: 'user-mariana',
+        subtotalCents: 100000,
+        discountBps: 1001,
+        discountAmountCents: 10010,
+        totalCents: 89990,
+        status: OrderStatus.PENDING_APPROVAL,
+        approvalRequired: true,
+        approvedById: null,
+        approvedAt: null,
+        decisionNotes: null,
+        defaultCfop: '5102',
+        defaultNcm: '22021000',
+        defaultTaxRateBps: 1800,
+        paymentTermDays: 30,
+        createdAt: daysAgo(2),
+        updatedAt: daysAgo(2),
+      },
+      {
+        id: 'order-so-1043',
+        code: 'SO-1043',
+        customerId: 'cust-horizonte',
+        salespersonId: 'user-mariana',
+        subtotalCents: 100000,
+        discountBps: 1000,
+        discountAmountCents: 10000,
+        totalCents: 90000,
+        status: OrderStatus.APPROVED,
+        approvalRequired: false,
+        approvedById: null,
+        approvedAt: daysAgo(2),
+        decisionNotes: 'Aprovação automática (1000 bps).',
+        defaultCfop: '5102',
+        defaultNcm: '22021000',
+        defaultTaxRateBps: 1800,
+        paymentTermDays: 30,
+        createdAt: daysAgo(2),
+        updatedAt: daysAgo(2),
+      },
+      {
+        id: 'order-so-1044',
+        code: 'SO-1044',
+        customerId: 'cust-estrela',
+        salespersonId: 'user-mariana',
+        subtotalCents: 250000,
+        discountBps: 500,
+        discountAmountCents: 12500,
+        totalCents: 237500,
+        status: OrderStatus.APPROVED,
+        approvalRequired: false,
+        approvedById: null,
+        approvedAt: daysAgo(1),
+        decisionNotes: 'Aprovação automática (500 bps).',
+        defaultCfop: '6102',
+        defaultNcm: '00000000',
+        defaultTaxRateBps: 1200,
+        paymentTermDays: 28,
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(1),
+      },
+    ];
+
+    this.salesOrderItems = [
+      {
+        id: 'item-1042-1',
+        orderId: 'order-so-1042',
+        sku: 'BEB-ISO-012',
+        description: 'Caixa Bebida Isotônica 500ml (12 un)',
+        quantity: 10,
+        unitPriceCents: 6000,
+        lineTotalCents: 60000,
+        ncm: '22021000',
+        cfop: '5102',
+      },
+      {
+        id: 'item-1042-2',
+        orderId: 'order-so-1042',
+        sku: 'AGU-MIN-024',
+        description: 'Fardo Água Mineral Premium (24 un)',
+        quantity: 8,
+        unitPriceCents: 5000,
+        lineTotalCents: 40000,
+        ncm: '22011000',
+        cfop: '5102',
+      },
+    ];
+
+    this.orderHistories = [
+      {
+        id: 'hist-1042-1',
+        orderId: 'order-so-1042',
+        actorId: 'user-mariana',
+        eventType: 'ORDER_CREATED',
+        fromStatus: null,
+        toStatus: OrderStatus.PENDING_APPROVAL,
+        notes: 'Pedido SO-1042 criado com 1001 bps e retido para aprovação.',
+        metadata: { discountBps: 1001 },
+        createdAt: daysAgo(2),
+      },
+      {
+        id: 'hist-1043-1',
+        orderId: 'order-so-1043',
+        actorId: 'user-mariana',
+        eventType: 'ORDER_CREATED',
+        fromStatus: null,
+        toStatus: OrderStatus.APPROVED,
+        notes: 'Pedido SO-1043 criado com 1000 bps e aprovado automaticamente.',
+        metadata: { discountBps: 1000 },
+        createdAt: daysAgo(2),
+      },
+    ];
+
+    this.supportTickets = [
+      {
+        id: 'ticket-inc-001',
+        code: 'INC-001',
+        title: 'Pedido SO-1042 retido para aprovação enquanto SO-1043 foi aprovado automaticamente',
+        description: 'Chamado aberto por Mariana Souza sobre SO-1042 (1001 bps, R$ 899,90).',
+        diagnosis: 'Desconto > 1000 bps exige aprovação por gerente distinto do vendedor.',
+        status: TicketStatus.OPEN,
+        requesterId: 'user-mariana',
+        orderId: 'order-so-1042',
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(1),
+      },
+    ];
+
+    this.simulatedInvoices = [
+      {
+        id: 'inv-nfe-101',
+        number: 'NFE-SIM-000101',
+        series: '1',
+        orderId: 'order-so-1041',
+        status: InvoiceStatus.AUTHORIZED,
+        idempotencyKey: 'invoice-order-so-1041-v1',
+        accessKey: 'SIM-3526011234567800019955001000000101100001019',
+        protocolNumber: 'PROT-SIM-2026000101',
+        cfop: '6102',
+        ncm: '22021000',
+        customerTaxId: '45678901000133',
+        customerStateRegistration: '0623456780099',
+        taxRateBps: 1200,
+        taxAmountCents: 19872,
+        totalCents: 165600,
+        rejectionCode: null,
+        rejectionReason: null,
+        attemptCount: 1,
+        issuedById: 'user-fernanda',
+        authorizedAt: daysAgo(19),
+        createdAt: daysAgo(19),
+        updatedAt: daysAgo(19),
+      },
+      {
+        id: 'inv-nfe-102',
+        number: 'NFE-SIM-000102',
+        series: '1',
+        orderId: 'order-so-1044',
+        status: InvoiceStatus.REJECTED,
+        idempotencyKey: 'invoice-order-so-1044-attempt-1',
+        accessKey: null,
+        protocolNumber: null,
+        cfop: '6102',
+        ncm: '00000000',
+        customerTaxId: '34567890000122',
+        customerStateRegistration: '9012345678',
+        taxRateBps: 1200,
+        taxAmountCents: 28500,
+        totalCents: 237500,
+        rejectionCode: 'SEFAZ-SIM-778',
+        rejectionReason: 'Rejeição simulada (SEFAZ-SIM-778): NCM inválido ("00000000").',
+        attemptCount: 1,
+        issuedById: 'user-fernanda',
+        authorizedAt: null,
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(1),
+      },
+    ];
+
+    this.invoiceAttempts = [
+      {
+        id: 'att-101-1',
+        invoiceId: 'inv-nfe-101',
+        attemptNumber: 1,
+        idempotencyKey: 'invoice-order-so-1041-v1',
+        status: InvoiceStatus.AUTHORIZED,
+        rejectionCode: null,
+        rejectionReason: null,
+        actorId: 'user-fernanda',
+        payloadSnapshot: { cfop: '6102', ncm: '22021000' },
+        createdAt: daysAgo(19),
+      },
+      {
+        id: 'att-102-1',
+        invoiceId: 'inv-nfe-102',
+        attemptNumber: 1,
+        idempotencyKey: 'invoice-order-so-1044-attempt-1',
+        status: InvoiceStatus.REJECTED,
+        rejectionCode: 'SEFAZ-SIM-778',
+        rejectionReason: 'NCM inválido',
+        actorId: 'user-fernanda',
+        payloadSnapshot: { cfop: '6102', ncm: '00000000' },
+        createdAt: daysAgo(1),
+      },
+    ];
+
+    this.receivables = [
+      {
+        id: 'rec-ar-101',
+        code: 'AR-000101',
+        orderId: 'order-so-1041',
+        invoiceId: 'inv-nfe-101',
+        idempotencyKey: 'receivable-inv-nfe-101',
+        customerId: 'cust-vale-verde',
+        amountCents: 165600,
+        issueDate: daysAgo(19),
+        dueDate: daysAgo(4),
+        status: ReceivableStatus.OPEN,
+        settledAt: null,
+        settledById: null,
+        paymentMethod: null,
+        paymentReference: null,
+        notes: 'Título vencido para demonstração.',
+        createdAt: daysAgo(19),
+        updatedAt: daysAgo(19),
+      },
+    ];
+  }
+
+  private hydrateOrder(order: any, include?: any): any {
+    if (!order) return null;
+    const copy = { ...order };
+    if (!include) return copy;
+
+    if (include.customer) {
+      copy.customer = this.customers.find((c) => c.id === order.customerId) ?? null;
+    }
+    if (include.salesperson) {
+      copy.salesperson = this.users.find((u) => u.id === order.salespersonId) ?? null;
+    }
+    if (include.approvedBy) {
+      copy.approvedBy = this.users.find((u) => u.id === order.approvedById) ?? null;
+    }
+    if (include.items) {
+      copy.items = this.salesOrderItems.filter((i) => i.orderId === order.id);
+    }
+    if (include.invoice) {
+      const inv = this.simulatedInvoices.find((i) => i.orderId === order.id) ?? null;
+      copy.invoice = inv
+        ? this.hydrateInvoice(inv, typeof include.invoice === 'object' ? include.invoice.include : undefined)
+        : null;
+    }
+    if (include.receivable) {
+      const rec = this.receivables.find((r) => r.orderId === order.id) ?? null;
+      copy.receivable = rec
+        ? this.hydrateReceivable(rec, typeof include.receivable === 'object' ? include.receivable.include : undefined)
+        : null;
+    }
+    if (include.tickets) {
+      copy.tickets = this.supportTickets
+        .filter((t) => t.orderId === order.id)
+        .map((t) => ({
+          ...t,
+          requester: this.users.find((u) => u.id === t.requesterId) ?? null,
+        }));
+    }
+    if (include.history) {
+      copy.history = this.orderHistories
+        .filter((h) => h.orderId === order.id)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .map((h) => ({
+          ...h,
+          actor: this.users.find((u) => u.id === h.actorId) ?? null,
+        }));
+    }
+    return copy;
+  }
+
+  private hydrateInvoice(invoice: any, include?: any): any {
+    if (!invoice) return null;
+    const copy = { ...invoice };
+    if (!include) return copy;
+
+    if (include.order) {
+      const order = this.salesOrders.find((o) => o.id === invoice.orderId) ?? null;
+      copy.order = order
+        ? this.hydrateOrder(order, typeof include.order === 'object' ? include.order.include : undefined)
+        : null;
+    }
+    if (include.issuedBy) {
+      copy.issuedBy = this.users.find((u) => u.id === invoice.issuedById) ?? null;
+    }
+    if (include.receivable) {
+      copy.receivable = this.receivables.find((r) => r.invoiceId === invoice.id) ?? null;
+    }
+    if (include.attempts) {
+      copy.attempts = this.invoiceAttempts
+        .filter((a) => a.invoiceId === invoice.id)
+        .sort((a, b) => b.attemptNumber - a.attemptNumber)
+        .map((a) => ({
+          ...a,
+          actor: this.users.find((u) => u.id === a.actorId) ?? null,
+        }));
+    }
+    return copy;
+  }
+
+  private hydrateReceivable(rec: any, include?: any): any {
+    if (!rec) return null;
+    const copy = { ...rec };
+    if (!include) return copy;
+
+    if (include.customer) {
+      copy.customer = this.customers.find((c) => c.id === rec.customerId) ?? null;
+    }
+    if (include.order) {
+      const order = this.salesOrders.find((o) => o.id === rec.orderId) ?? null;
+      copy.order = order
+        ? this.hydrateOrder(order, typeof include.order === 'object' ? include.order.include : undefined)
+        : null;
+    }
+    if (include.invoice) {
+      copy.invoice = this.simulatedInvoices.find((i) => i.id === rec.invoiceId) ?? null;
+    }
+    if (include.settledBy) {
+      copy.settledBy = this.users.find((u) => u.id === rec.settledById) ?? null;
+    }
+    return copy;
+  }
+
+  user = {
+    findMany: async () => [...this.users].sort((a, b) => a.name.localeCompare(b.name)),
+    findUnique: async ({ where }: any) => this.users.find((u) => u.id === where.id) ?? null,
+  };
+
+  customer = {
+    findMany: async () => [...this.customers].sort((a, b) => a.name.localeCompare(b.name)),
+    findUnique: async ({ where }: any) => this.customers.find((c) => c.id === where.id) ?? null,
+  };
+
+  salesOrder = {
+    findMany: async ({ where, include, select }: any = {}) => {
+      let rows = [...this.salesOrders];
+      if (where?.status) {
+        rows = rows.filter((o) => o.status === where.status);
+      }
+      rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      if (select?.code) {
+        return rows.map((o) => ({ code: o.code }));
+      }
+      return rows.map((o) => this.hydrateOrder(o, include));
+    },
+    findUnique: async ({ where, include }: any) => {
+      const found = this.salesOrders.find(
+        (o) => (where.id && o.id === where.id) || (where.code && o.code === where.code),
+      );
+      return this.hydrateOrder(found, include);
+    },
+    findFirst: async ({ where, include }: any) => {
+      const found = this.salesOrders.find((o) => {
+        if (where?.OR) {
+          return where.OR.some((cond: any) => (cond.id && o.id === cond.id) || (cond.code && o.code === cond.code));
+        }
+        return true;
+      });
+      return this.hydrateOrder(found, include);
+    },
+    create: async ({ data, include }: any) => {
+      const now = new Date();
+      const order = {
+        id: nextId('order'),
+        code: data.code,
+        customerId: data.customerId,
+        salespersonId: data.salespersonId,
+        subtotalCents: data.subtotalCents,
+        discountBps: data.discountBps,
+        discountAmountCents: data.discountAmountCents,
+        totalCents: data.totalCents,
+        status: data.status,
+        approvalRequired: data.approvalRequired,
+        approvedById: data.approvedById ?? null,
+        approvedAt: data.approvedAt ?? null,
+        decisionNotes: data.decisionNotes ?? null,
+        defaultCfop: data.defaultCfop ?? '5102',
+        defaultNcm: data.defaultNcm ?? '22021000',
+        defaultTaxRateBps: data.defaultTaxRateBps ?? 1800,
+        paymentTermDays: data.paymentTermDays ?? 30,
+        createdAt: now,
+        updatedAt: now,
+      };
+      this.salesOrders.push(order);
+
+      if (data.items?.create) {
+        const list = Array.isArray(data.items.create) ? data.items.create : [data.items.create];
+        for (const item of list) {
+          this.salesOrderItems.push({ id: nextId('item'), orderId: order.id, ...item });
+        }
+      }
+      if (data.history?.create) {
+        const list = Array.isArray(data.history.create) ? data.history.create : [data.history.create];
+        for (const h of list) {
+          this.orderHistories.push({ id: nextId('hist'), orderId: order.id, createdAt: now, ...h });
+        }
+      }
+      return this.hydrateOrder(order, include);
+    },
+    update: async ({ where, data, include }: any) => {
+      const order = this.salesOrders.find((o) => o.id === where.id);
+      if (!order) throw new Error('Order not found');
+      const { history, ...fields } = data;
+      Object.assign(order, fields, { updatedAt: new Date() });
+      if (history?.create) {
+        this.orderHistories.push({
+          id: nextId('hist'),
+          orderId: order.id,
+          createdAt: new Date(),
+          ...history.create,
+        });
+      }
+      return this.hydrateOrder(order, include);
+    },
+  };
+
+  orderHistory = {
+    create: async ({ data }: any) => {
+      const row = { id: nextId('hist'), createdAt: new Date(), ...data };
+      this.orderHistories.push(row);
+      return row;
+    },
+  };
+
+  supportTicket = {
+    findMany: async ({ include }: any = {}) =>
+      this.supportTickets.map((t) => ({
+        ...t,
+        requester: include?.requester ? this.users.find((u) => u.id === t.requesterId) ?? null : undefined,
+        order: include?.order
+          ? this.hydrateOrder(
+              this.salesOrders.find((o) => o.id === t.orderId),
+              typeof include.order === 'object' ? include.order.include : undefined,
+            )
+          : undefined,
+      })),
+    findUnique: async ({ where }: any) => this.supportTickets.find((t) => t.id === where.id) ?? null,
+    update: async ({ where, data }: any) => {
+      const ticket = this.supportTickets.find((t) => t.id === where.id);
+      Object.assign(ticket, data, { updatedAt: new Date() });
+      return ticket;
+    },
+  };
+
+  simulatedInvoice = {
+    findMany: async ({ include, select }: any = {}) => {
+      const rows = [...this.simulatedInvoices].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      if (select?.number) return rows.map((i) => ({ number: i.number }));
+      return rows.map((i) => this.hydrateInvoice(i, include));
+    },
+    findUnique: async ({ where, include }: any) => {
+      const found = this.simulatedInvoices.find(
+        (i) =>
+          (where.id && i.id === where.id) ||
+          (where.number && i.number === where.number) ||
+          (where.idempotencyKey && i.idempotencyKey === where.idempotencyKey),
+      );
+      return this.hydrateInvoice(found, include);
+    },
+    findFirst: async ({ where, include }: any) => {
+      const found = this.simulatedInvoices.find((i) => {
+        if (where?.OR) {
+          return where.OR.some(
+            (cond: any) => (cond.id && i.id === cond.id) || (cond.number && i.number === cond.number),
+          );
+        }
+        return true;
+      });
+      return this.hydrateInvoice(found, include);
+    },
+    create: async ({ data }: any) => {
+      if (this.simulatedInvoices.some((i) => i.orderId === data.orderId)) {
+        throw new Error('Unique constraint failed on SimulatedInvoice.orderId');
+      }
+      const now = new Date();
+      const { attempts, ...fields } = data;
+      const inv = { id: nextId('inv'), createdAt: now, updatedAt: now, ...fields };
+      this.simulatedInvoices.push(inv);
+      if (attempts?.create) {
+        this.invoiceAttempts.push({
+          id: nextId('att'),
+          invoiceId: inv.id,
+          createdAt: now,
+          ...attempts.create,
+        });
+      }
+      return inv;
+    },
+    update: async ({ where, data }: any) => {
+      const inv = this.simulatedInvoices.find((i) => i.id === where.id);
+      if (!inv) throw new Error('Invoice not found');
+      const { attempts, ...fields } = data;
+      Object.assign(inv, fields, { updatedAt: new Date() });
+      if (attempts?.create) {
+        this.invoiceAttempts.push({
+          id: nextId('att'),
+          invoiceId: inv.id,
+          createdAt: new Date(),
+          ...attempts.create,
+        });
+      }
+      return inv;
+    },
+  };
+
+  invoiceAttempt = {
+    findFirst: async ({ where }: any) =>
+      this.invoiceAttempts.find(
+        (a) => a.invoiceId === where.invoiceId && a.idempotencyKey === where.idempotencyKey,
+      ) ?? null,
+  };
+
+  receivable = {
+    findMany: async ({ include, select }: any = {}) => {
+      if (select?.code) return this.receivables.map((r) => ({ code: r.code }));
+      return this.receivables.map((r) => this.hydrateReceivable(r, include));
+    },
+    findFirst: async ({ where, include }: any) => {
+      const found = this.receivables.find((r) => {
+        if (where?.OR) {
+          return where.OR.some(
+            (cond: any) =>
+              (cond.id && r.id === cond.id) ||
+              (cond.code && r.code === cond.code) ||
+              (cond.invoiceId && r.invoiceId === cond.invoiceId) ||
+              (cond.orderId && r.orderId === cond.orderId) ||
+              (cond.idempotencyKey && r.idempotencyKey === cond.idempotencyKey),
+          );
+        }
+        return true;
+      });
+      return this.hydrateReceivable(found, include);
+    },
+    create: async ({ data, include }: any) => {
+      if (
+        this.receivables.some(
+          (r) =>
+            r.orderId === data.orderId ||
+            r.invoiceId === data.invoiceId ||
+            r.idempotencyKey === data.idempotencyKey,
+        )
+      ) {
+        throw new Error('Unique constraint failed on Receivable');
+      }
+      const now = new Date();
+      const rec = { id: nextId('rec'), createdAt: now, updatedAt: now, ...data };
+      this.receivables.push(rec);
+      return this.hydrateReceivable(rec, include);
+    },
+    update: async ({ where, data, include }: any) => {
+      const rec = this.receivables.find((r) => r.id === where.id);
+      if (!rec) throw new Error('Receivable not found');
+      Object.assign(rec, data, { updatedAt: new Date() });
+      return this.hydrateReceivable(rec, include);
+    },
+  };
+}

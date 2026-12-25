@@ -1,0 +1,219 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SALES_REP
+  SALES_MANAGER
+  FISCAL_ANALYST
+  FINANCE_ANALYST
+}
+
+enum OrderStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum InvoiceStatus {
+  REJECTED
+  AUTHORIZED
+}
+
+enum ReceivableStatus {
+  OPEN
+  SETTLED
+  CANCELED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_ANALYSIS
+  RESOLVED
+}
+
+model User {
+  id                  String             @id @default(cuid())
+  name                String
+  email               String             @unique
+  role                UserRole
+  department          String
+  createdAt           DateTime           @default(now())
+
+  salesOrders         SalesOrder[]       @relation("OrderSalesperson")
+  approvedOrders      SalesOrder[]       @relation("OrderApprover")
+  orderHistoryEvents  OrderHistory[]     @relation("HistoryActor")
+  requestedTickets    SupportTicket[]    @relation("TicketRequester")
+  issuedInvoices      SimulatedInvoice[] @relation("InvoiceIssuer")
+  invoiceAttempts     InvoiceAttempt[]   @relation("InvoiceAttemptActor")
+  settledReceivables  Receivable[]       @relation("ReceivableSettler")
+}
+
+model Customer {
+  id                String       @id @default(cuid())
+  name              String
+  taxId             String       @unique
+  stateRegistration String
+  state             String
+  city              String
+  createdAt         DateTime     @default(now())
+
+  orders            SalesOrder[]
+  receivables       Receivable[]
+}
+
+model SalesOrder {
+  id                  String            @id @default(cuid())
+  code                String            @unique
+  customerId          String
+  salespersonId       String
+  subtotalCents       Int
+  discountBps         Int
+  discountAmountCents Int
+  totalCents          Int
+  status              OrderStatus
+  approvalRequired    Boolean
+  approvedById        String?
+  approvedAt          DateTime?
+  decisionNotes       String?
+  defaultCfop         String            @default("5102")
+  defaultNcm          String            @default("22021000")
+  defaultTaxRateBps   Int               @default(1800)
+  paymentTermDays     Int               @default(30)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  customer            Customer          @relation(fields: [customerId], references: [id])
+  salesperson         User              @relation("OrderSalesperson", fields: [salespersonId], references: [id])
+  approvedBy          User?             @relation("OrderApprover", fields: [approvedById], references: [id])
+  items               SalesOrderItem[]
+  history             OrderHistory[]
+  tickets             SupportTicket[]
+  invoice             SimulatedInvoice?
+  receivable          Receivable?
+}
+
+model SalesOrderItem {
+  id             String     @id @default(cuid())
+  orderId        String
+  sku            String
+  description    String
+  quantity       Int
+  unitPriceCents Int
+  lineTotalCents Int
+  ncm            String
+  cfop           String
+
+  order          SalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model OrderHistory {
+  id         String     @id @default(cuid())
+  orderId    String
+  actorId    String?
+  eventType  String
+  fromStatus String?
+  toStatus   String?
+  notes      String
+  metadata   Json?
+  createdAt  DateTime   @default(now())
+
+  order      SalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor      User?      @relation("HistoryActor", fields: [actorId], references: [id])
+
+  @@index([orderId, createdAt])
+}
+
+model SupportTicket {
+  id          String       @id @default(cuid())
+  code        String       @unique
+  title       String
+  description String
+  diagnosis   String
+  status      TicketStatus @default(OPEN)
+  requesterId String
+  orderId     String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  requester   User         @relation("TicketRequester", fields: [requesterId], references: [id])
+  order       SalesOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model SimulatedInvoice {
+  id                        String           @id @default(cuid())
+  number                    String           @unique
+  series                    String           @default("1")
+  orderId                   String           @unique
+  status                    InvoiceStatus
+  idempotencyKey            String           @unique
+  accessKey                 String?          @unique
+  protocolNumber            String?
+  cfop                      String
+  ncm                       String
+  customerTaxId             String
+  customerStateRegistration String
+  taxRateBps                Int
+  taxAmountCents            Int
+  totalCents                Int
+  rejectionCode             String?
+  rejectionReason           String?
+  attemptCount              Int              @default(1)
+  issuedById                String
+  authorizedAt              DateTime?
+  createdAt                 DateTime         @default(now())
+  updatedAt                 DateTime         @updatedAt
+
+  order                     SalesOrder       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  issuedBy                  User             @relation("InvoiceIssuer", fields: [issuedById], references: [id])
+  attempts                  InvoiceAttempt[]
+  receivable                Receivable?
+}
+
+model InvoiceAttempt {
+  id              String           @id @default(cuid())
+  invoiceId       String
+  attemptNumber   Int
+  idempotencyKey  String
+  status          InvoiceStatus
+  rejectionCode   String?
+  rejectionReason String?
+  actorId         String
+  payloadSnapshot Json
+  createdAt       DateTime         @default(now())
+
+  invoice         SimulatedInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  actor           User             @relation("InvoiceAttemptActor", fields: [actorId], references: [id])
+
+  @@index([invoiceId, attemptNumber])
+}
+
+model Receivable {
+  id               String           @id @default(cuid())
+  code             String           @unique
+  orderId          String           @unique
+  invoiceId        String           @unique
+  idempotencyKey   String           @unique
+  customerId       String
+  amountCents      Int
+  issueDate        DateTime
+  dueDate          DateTime
+  status           ReceivableStatus @default(OPEN)
+  settledAt        DateTime?
+  settledById      String?
+  paymentMethod    String?
+  paymentReference String?
+  notes            String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  order            SalesOrder       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  invoice          SimulatedInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  customer         Customer         @relation(fields: [customerId], references: [id])
+  settledBy        User?            @relation("ReceivableSettler", fields: [settledById], references: [id])
+}
