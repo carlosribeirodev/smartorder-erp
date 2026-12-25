@@ -1,4 +1,7 @@
 import {
+  IntegrationDirection,
+  IntegrationFormat,
+  IntegrationStatus,
   InventoryMovementType,
   InvoiceStatus,
   OrderStatus,
@@ -43,6 +46,8 @@ export class InMemoryPrismaService {
   purchaseOrders: any[] = [];
   purchaseOrderItems: any[] = [];
   payables: any[] = [];
+  integrationMessages: any[] = [];
+  integrationLogs: any[] = [];
 
   constructor() {
     this.resetAndSeed();
@@ -827,6 +832,64 @@ export class InMemoryPrismaService {
         updatedAt: daysAgo(10),
       },
     ];
+
+    this.integrationMessages = [
+      {
+        id: 'int-msg-101',
+        code: 'INT-000101',
+        correlationId: 'corr-so-1041',
+        idempotencyKey: 'int-nfe-sim-000101',
+        queueName: 'fiscal.sefaz.sim',
+        eventType: 'FISCAL_NFE_AUTHORIZE_SIM',
+        direction: IntegrationDirection.OUTBOUND,
+        payloadFormat: IntegrationFormat.XML,
+        payloadBody: '<enviNFeSim><pedido>SO-1041</pedido><nNF>NFE-SIM-000101</nNF></enviNFeSim>',
+        responseBody: '<retEnviNFeSim><cStat>100</cStat></retEnviNFeSim>',
+        status: IntegrationStatus.PROCESSED,
+        attemptCount: 1,
+        maxAttempts: 3,
+        lastError: null,
+        relatedEntityType: 'INVOICE',
+        relatedEntityCode: 'NFE-SIM-000101',
+        processedAt: daysAgo(19),
+        createdAt: daysAgo(19),
+        updatedAt: daysAgo(19),
+      },
+      {
+        id: 'int-msg-ext-007',
+        code: 'INT-EXT-007',
+        correlationId: 'corr-inc-007-ext',
+        idempotencyKey: 'int-ext-partner-so-1044',
+        queueName: 'external.partner.outbox',
+        eventType: 'PARTNER_DISPATCH_NOTICE',
+        direction: IntegrationDirection.OUTBOUND,
+        payloadFormat: IntegrationFormat.JSON,
+        payloadBody: JSON.stringify({ partner: 'Transportadora Meridional', orderCode: 'SO-1044' }, null, 2),
+        responseBody: JSON.stringify({ status: 'ERROR', errorCode: 'SIM-EXT-504' }, null, 2),
+        status: IntegrationStatus.FAILED,
+        attemptCount: 2,
+        maxAttempts: 3,
+        lastError: 'SIM-EXT-504: Timeout ao aguardar confirmação do endpoint parceiro.',
+        relatedEntityType: 'SALES_ORDER',
+        relatedEntityCode: 'SO-1044',
+        processedAt: null,
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(1),
+      },
+    ];
+
+    this.integrationLogs = [
+      {
+        id: 'int-log-1',
+        messageId: 'int-msg-ext-007',
+        correlationId: 'corr-inc-007-ext',
+        level: 'ERROR',
+        step: 'RETRY_FAILED',
+        details: 'Tentativa #2 falhou (SIM-EXT-504).',
+        actorId: 'user-fernanda',
+        createdAt: daysAgo(1),
+      },
+    ];
   }
 
   private hydrateOrder(order: any, include?: any): any {
@@ -1152,6 +1215,74 @@ export class InMemoryPrismaService {
     if (include.paidBy) copy.paidBy = this.users.find((u) => u.id === pay.paidById) ?? null;
     return copy;
   }
+
+  private hydrateIntegrationMessage(msg: any, include?: any): any {
+    if (!msg) return null;
+    const copy = { ...msg };
+    if (include?.logs) {
+      copy.logs = this.integrationLogs
+        .filter((l) => l.messageId === msg.id)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .map((l) => ({
+          ...l,
+          actor: this.users.find((u) => u.id === l.actorId) ?? null,
+        }));
+    }
+    return copy;
+  }
+
+  integrationMessage = {
+    findMany: async ({ include, select }: any = {}) => {
+      const rows = [...this.integrationMessages].sort(
+        (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+      );
+      if (select?.code) return rows.map((m) => ({ code: m.code }));
+      return rows.map((m) => this.hydrateIntegrationMessage(m, include));
+    },
+    findUnique: async ({ where, include }: any) => {
+      const found = this.integrationMessages.find(
+        (m) =>
+          (where.id && m.id === where.id) ||
+          (where.code && m.code === where.code) ||
+          (where.idempotencyKey && m.idempotencyKey === where.idempotencyKey),
+      );
+      return this.hydrateIntegrationMessage(found, include);
+    },
+    findFirst: async ({ where, include }: any) => {
+      const found = this.integrationMessages.find((m) =>
+        where?.OR
+          ? where.OR.some((c: any) => (c.id && m.id === c.id) || (c.code && m.code === c.code))
+          : true,
+      );
+      return this.hydrateIntegrationMessage(found, include);
+    },
+    create: async ({ data, include }: any) => {
+      const now = new Date();
+      const { logs, ...fields } = data;
+      const msg = { id: nextId('int'), createdAt: now, updatedAt: now, ...fields };
+      this.integrationMessages.push(msg);
+      if (logs?.create) {
+        const list = Array.isArray(logs.create) ? logs.create : [logs.create];
+        for (const l of list) {
+          this.integrationLogs.push({ id: nextId('ilog'), messageId: msg.id, createdAt: now, ...l });
+        }
+      }
+      return this.hydrateIntegrationMessage(msg, include);
+    },
+    update: async ({ where, data, include }: any) => {
+      const msg = this.integrationMessages.find((m) => m.id === where.id);
+      Object.assign(msg, data, { updatedAt: new Date() });
+      return this.hydrateIntegrationMessage(msg, include);
+    },
+  };
+
+  integrationLog = {
+    create: async ({ data }: any) => {
+      const row = { id: nextId('ilog'), createdAt: new Date(), ...data };
+      this.integrationLogs.push(row);
+      return row;
+    },
+  };
 
   payable = {
     findMany: async ({ include, select }: any = {}) => {

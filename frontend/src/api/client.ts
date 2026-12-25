@@ -1,6 +1,8 @@
 import type {
   Customer,
   IncidentsResponse,
+  IntegrationMessage,
+  IntegrationsResponse,
   InventoryOverviewResponse,
   InvoicesResponse,
   Payable,
@@ -324,4 +326,38 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+
+  // Monitor de Integrações Simulado
+  listIntegrationMessages: () => request<IntegrationsResponse>('/integrations/messages'),
+  enqueueIntegrationMessage: (body: {
+    queueName: string;
+    eventType: string;
+    payloadFormat: 'JSON' | 'XML';
+    payloadBody: string;
+    correlationId?: string;
+    idempotencyKey?: string;
+    simulateFailure?: boolean;
+  }) =>
+    request<{ idempotentReplay: boolean; message: IntegrationMessage; info: string }>(
+      '/integrations/messages',
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      },
+    ),
+  retryIntegrationMessage: (idOrCode: string, simulateFailure = false) =>
+    request<{ idempotentReplay: boolean; message: IntegrationMessage; info: string }>(
+      `/integrations/messages/${encodeURIComponent(idOrCode)}/retry`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ simulateFailure }),
+      },
+    ),
+  reprocessIntegrationMessage: (idOrCode: string) =>
+    request<{ idempotentReplay: boolean; message: IntegrationMessage; info: string }>(
+      `/integrations/messages/${encodeURIComponent(idOrCode)}/reprocess`,
+      {
+        method: 'POST',
+      },
+    ),
 };

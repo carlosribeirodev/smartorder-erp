@@ -5,6 +5,7 @@ import { ERP_RULES } from './common/constants/erp-rules';
 import { FinanceModule } from './finance/finance.module';
 import { FiscalModule } from './fiscal/fiscal.module';
 import { IncidentsModule } from './incidents/incidents.module';
+import { IntegrationsModule } from './integrations/integrations.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { MasterDataModule } from './master-data/master-data.module';
 import { OrdersModule } from './orders/orders.module';
@@ -35,6 +36,7 @@ class HealthController {
     MasterDataModule,
     InventoryModule,
     PurchasingModule,
+    IntegrationsModule,
     IncidentsModule,
     OrdersModule,
     FiscalModule,

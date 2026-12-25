@@ -20,6 +20,7 @@ const NAV_ITEMS: { id: NavTab; label: string; subtitle: string }[] = [
   { id: 'finance', label: 'Contas a Receber', subtitle: 'Vencimento e liquidação' },
   { id: 'supply', label: 'Cadastros & Estoque', subtitle: 'Clientes, produtos e saldos' },
   { id: 'purchasing', label: 'Compras & A Pagar', subtitle: 'Reposição e fornecedores' },
+  { id: 'integrations', label: 'Monitor de Integrações', subtitle: 'Filas JSON/XML e logs' },
 ];
 
 export const Layout: React.FC<LayoutProps> = ({

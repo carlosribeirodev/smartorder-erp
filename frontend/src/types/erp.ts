@@ -337,3 +337,47 @@ export interface PayablesResponse {
   };
   items: Payable[];
 }
+
+export interface IntegrationLog {
+  id: string;
+  correlationId: string;
+  level: string;
+  step: string;
+  details: string;
+  createdAt: string;
+  actor?: User | null;
+}
+
+export interface IntegrationMessage {
+  id: string;
+  code: string;
+  correlationId: string;
+  idempotencyKey: string;
+  queueName: string;
+  eventType: string;
+  direction: 'OUTBOUND' | 'INBOUND';
+  payloadFormat: 'JSON' | 'XML';
+  payloadBody: string;
+  responseBody: string | null;
+  status: 'PENDING' | 'PROCESSING' | 'PROCESSED' | 'FAILED' | 'DEAD_LETTER';
+  attemptCount: number;
+  maxAttempts: number;
+  lastError: string | null;
+  relatedEntityType: string | null;
+  relatedEntityCode: string | null;
+  processedAt: string | null;
+  createdAt: string;
+  logs?: IntegrationLog[];
+}
+
+export interface IntegrationsResponse {
+  summary: {
+    total: number;
+    processed: number;
+    failed: number;
+    pending: number;
+    deadLetter: number;
+    queues: string[];
+  };
+  items: IntegrationMessage[];
+}

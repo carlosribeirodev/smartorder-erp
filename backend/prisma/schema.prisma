@@ -68,6 +68,24 @@ enum PayableStatus {
   CANCELED
 }
 
+enum IntegrationDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum IntegrationFormat {
+  JSON
+  XML
+}
+
+enum IntegrationStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+  DEAD_LETTER
+}
+
 model User {
   id                  String             @id @default(cuid())
   name                String
@@ -93,6 +111,7 @@ model User {
   purchaseOrders      PurchaseOrder[]    @relation("PurchaseOrderBuyer")
   approvedPurchases   PurchaseOrder[]    @relation("PurchaseOrderApprover")
   paidPayables        Payable[]          @relation("PayablePayer")
+  integrationLogs     IntegrationLog[]   @relation("IntegrationLogActor")
 }
 
 model Customer {
@@ -230,6 +249,50 @@ model Payable {
   purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   supplier         Supplier      @relation(fields: [supplierId], references: [id])
   paidBy           User?         @relation("PayablePayer", fields: [paidById], references: [id])
+}
+
+model IntegrationMessage {
+  id                String               @id @default(cuid())
+  code              String               @unique
+  correlationId     String
+  idempotencyKey    String               @unique
+  queueName         String
+  eventType         String
+  direction         IntegrationDirection @default(OUTBOUND)
+  payloadFormat     IntegrationFormat    @default(JSON)
+  payloadBody       String
+  responseBody      String?
+  status            IntegrationStatus    @default(PENDING)
+  attemptCount      Int                  @default(1)
+  maxAttempts       Int                  @default(3)
+  lastError         String?
+  relatedEntityType String?
+  relatedEntityCode String?
+  processedAt       DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  logs              IntegrationLog[]
+
+  @@index([queueName, status])
+  @@index([correlationId])
+}
+
+model IntegrationLog {
+  id            String             @id @default(cuid())
+  messageId     String
+  correlationId String
+  level         String             @default("INFO")
+  step          String
+  details       String
+  actorId       String?
+  createdAt     DateTime           @default(now())
+
+  message       IntegrationMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  actor         User?              @relation("IntegrationLogActor", fields: [actorId], references: [id])
+
+  @@index([messageId, createdAt])
+  @@index([correlationId, createdAt])
 }
 
 model SalesOrder {

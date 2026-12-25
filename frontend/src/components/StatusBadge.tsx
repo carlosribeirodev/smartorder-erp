@@ -24,6 +24,11 @@ const LABELS: Record<string, { text: string; tone: string }> = {
   CRITICAL: { text: 'Crítica', tone: 'danger' },
   DRAFT: { text: 'Rascunho', tone: 'neutral' },
   RECEIVED: { text: 'Recebido', tone: 'success' },
+  PENDING: { text: 'Pendente', tone: 'warn' },
+  PROCESSING: { text: 'Processando', tone: 'info' },
+  PROCESSED: { text: 'Processada', tone: 'success' },
+  FAILED: { text: 'Falha', tone: 'danger' },
+  DEAD_LETTER: { text: 'Dead-Letter', tone: 'danger' },
 };
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, isOverdue }) => {

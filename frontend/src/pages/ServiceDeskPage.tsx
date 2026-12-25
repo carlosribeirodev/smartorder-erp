@@ -104,6 +104,10 @@ export const ServiceDeskPage: React.FC<ServiceDeskPageProps> = ({
       onNavigate('supply', ticket.relatedEntityCode ?? undefined);
       return;
     }
+    if (ticket.relatedEntityType === 'INTEGRATION') {
+      onNavigate('integrations', ticket.relatedEntityCode ?? undefined);
+      return;
+    }
     if (ticket.order?.code) {
       onNavigate('orders', ticket.order.code);
     }

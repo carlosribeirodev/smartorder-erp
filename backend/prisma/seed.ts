@@ -6,6 +6,7 @@ import {
   UserRole,
 } from '@prisma/client';
 import { hashPassword } from '../src/auth/password.util';
+import { ensureIntegrationsSeed } from './seed-integrations';
 import { ensureServiceDeskTickets } from './seed-service-desk';
 import { ensureSupplyChainSeed } from './seed-supply';
 
@@ -137,6 +138,7 @@ async function main() {
   const existingSo1042 = await prisma.salesOrder.findUnique({ where: { code: 'SO-1042' } });
   if (existingSo1042) {
     await ensureSupplyChainSeed(prisma);
+    await ensureIntegrationsSeed(prisma);
     await ensureServiceDeskTickets(prisma);
     console.log('Seed já aplicado anteriormente (SO-1042 encontrado). Dados existentes preservados e módulos sincronizados.');
     return;
@@ -522,7 +524,10 @@ async function main() {
   // 7. Cadastros de Produtos, Fornecedores, Estoque, Compras e Contas a Pagar
   await ensureSupplyChainSeed(prisma, now);
 
-  // 8. Central Service Desk (INC-001..INC-008)
+  // 8. Monitor de Integrações Simulado (JSON/XML, filas e correlação)
+  await ensureIntegrationsSeed(prisma, now);
+
+  // 9. Central Service Desk (INC-001..INC-008)
   await ensureServiceDeskTickets(prisma, now);
 
   // Referência de data futura evitada como unused

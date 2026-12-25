@@ -3,10 +3,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InvoiceStatus, OrderStatus } from '@prisma/client';
+import { IntegrationFormat, IntegrationStatus, InvoiceStatus, OrderStatus } from '@prisma/client';
 import { ERP_RULES } from '../common/constants/erp-rules';
 import { calculateTaxCents } from '../common/utils/money';
 import { FinanceService } from '../finance/finance.service';
+import { IntegrationsService } from '../integrations/integrations.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -26,6 +27,7 @@ export class FiscalService {
     private readonly prisma: PrismaService,
     private readonly financeService: FinanceService,
     private readonly inventoryService: InventoryService,
+    private readonly integrationsService: IntegrationsService,
   ) {}
 
   async listInvoices() {
@@ -307,6 +309,20 @@ export class FiscalService {
       actor.id,
     );
 
+    await this.integrationsService.recordModuleEvent({
+      queueName: 'fiscal.sefaz.sim',
+      eventType: 'FISCAL_NFE_AUTHORIZE_SIM',
+      payloadFormat: IntegrationFormat.XML,
+      payloadBody: `<enviNFeSim><pedido>${order.code}</pedido><nNF>${number}</nNF><cfop>${cfop}</cfop><ncm>${ncm}</ncm><vNF>${(order.totalCents / 100).toFixed(2)}</vNF></enviNFeSim>`,
+      responseBody: `<retEnviNFeSim><cStat>100</cStat><nProt>${invoice.protocolNumber}</nProt><xMotivo>Autorizado em ambiente simulado</xMotivo></retEnviNFeSim>`,
+      correlationId: `corr-${order.code.toLowerCase()}`,
+      idempotencyKey: `int-${invoice.id}-auth`,
+      status: IntegrationStatus.PROCESSED,
+      relatedEntityType: 'INVOICE',
+      relatedEntityCode: number,
+      actorId: actor.id,
+    });
+
     return {
       simulationDisclaimer: ERP_RULES.FISCAL_SIMULATION_DISCLAIMER,
       idempotentReplay: false,
@@ -579,6 +595,20 @@ export class FiscalService {
       invoice.number,
       actor.id,
     );
+
+    await this.integrationsService.recordModuleEvent({
+      queueName: 'fiscal.sefaz.sim',
+      eventType: 'FISCAL_NFE_REPROCESS_SIM',
+      payloadFormat: IntegrationFormat.XML,
+      payloadBody: `<enviNFeSim><pedido>${invoice.order.code}</pedido><nNF>${invoice.number}</nNF><tentativa>${nextAttempt}</tentativa><cfop>${cfop}</cfop><ncm>${ncm}</ncm></enviNFeSim>`,
+      responseBody: `<retEnviNFeSim><cStat>100</cStat><nProt>${updated.protocolNumber}</nProt><xMotivo>Autorizado apos reprocessamento simulado</xMotivo></retEnviNFeSim>`,
+      correlationId: `corr-${invoice.order.code.toLowerCase()}`,
+      idempotencyKey: `int-${updated.id}-reprocess-${nextAttempt}`,
+      status: IntegrationStatus.PROCESSED,
+      relatedEntityType: 'INVOICE',
+      relatedEntityCode: invoice.number,
+      actorId: actor.id,
+    });
 
     return {
       simulationDisclaimer: ERP_RULES.FISCAL_SIMULATION_DISCLAIMER,
