@@ -10,9 +10,36 @@ import { PrismaService } from '../prisma/prisma.service';
 import { GenerateReceivableDto, SettleReceivableDto } from './dto/finance.dto';
 import { computeDueDate, isReceivableOverdue } from './finance.domain';
 
+const FINANCIAL_HISTORY_EVENTS = [
+  'RECEIVABLE_CREATED',
+  'RECEIVABLE_DUPLICATE_PREVENTED',
+  'RECEIVABLE_SETTLED',
+  'RECEIVABLE_CANCELED',
+];
+
 @Injectable()
 export class FinanceService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private async loadFinancialHistoryByOrderIds(orderIds: string[]) {
+    if (orderIds.length === 0) return new Map<string, any[]>();
+    const events = await this.prisma.orderHistory.findMany({
+      where: {
+        orderId: { in: orderIds },
+        eventType: { in: FINANCIAL_HISTORY_EVENTS },
+      },
+      include: { actor: true },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const grouped = new Map<string, any[]>();
+    for (const evt of events) {
+      const list = grouped.get(evt.orderId) ?? [];
+      list.push(evt);
+      grouped.set(evt.orderId, list);
+    }
+    return grouped;
+  }
 
   async listReceivables(filter?: 'OPEN' | 'SETTLED' | 'OVERDUE') {
     const rows = await this.prisma.receivable.findMany({
@@ -25,10 +52,13 @@ export class FinanceService {
       orderBy: [{ status: 'asc' }, { dueDate: 'asc' }],
     });
 
+    const historyByOrder = await this.loadFinancialHistoryByOrderIds(rows.map((r) => r.orderId));
+
     const now = new Date();
     const enriched = rows.map((row) => ({
       ...row,
       isOverdue: isReceivableOverdue(row.status, row.dueDate, now),
+      history: historyByOrder.get(row.orderId) ?? [],
     }));
 
     const summary = {
@@ -81,9 +111,12 @@ export class FinanceService {
       throw new NotFoundException(`Título financeiro "${idOrCode}" não encontrado.`);
     }
 
+    const historyMap = await this.loadFinancialHistoryByOrderIds([receivable.orderId]);
+
     return {
       ...receivable,
       isOverdue: isReceivableOverdue(receivable.status, receivable.dueDate),
+      history: historyMap.get(receivable.orderId) ?? [],
     };
   }
 

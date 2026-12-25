@@ -461,7 +461,7 @@ async function main() {
       totalCents: 237500,
       rejectionCode: 'SEFAZ-SIM-778',
       rejectionReason:
-        'Rejeição simulada (SEFAZ-SIM-778): NCM inválido ("00000000"). Informe um NCM numérico de 8 dígitos diferente de zeros (ex.: 19059090) e reprocesse.',
+        'NCM inválido ("00000000"). Informe um NCM numérico de 8 dígitos diferente de zeros e reprocesse.',
       attemptCount: 1,
       issuedById: 'user-fernanda',
       createdAt: daysAgo(1),
@@ -473,7 +473,7 @@ async function main() {
             status: InvoiceStatus.REJECTED,
             rejectionCode: 'SEFAZ-SIM-778',
             rejectionReason:
-              'Rejeição simulada (SEFAZ-SIM-778): NCM inválido ("00000000"). Informe um NCM numérico de 8 dígitos diferente de zeros (ex.: 19059090) e reprocesse.',
+              'NCM inválido ("00000000"). Informe um NCM numérico de 8 dígitos diferente de zeros e reprocesse.',
             actorId: 'user-fernanda',
             payloadSnapshot: {
               cfop: '6102',

@@ -3,7 +3,7 @@ import { ApiError, api } from '../api/client';
 import { DocumentFlow, type NavTab } from '../components/DocumentFlow';
 import { StatusBadge } from '../components/StatusBadge';
 import type { Receivable, ReceivablesResponse, User } from '../types/erp';
-import { formatCurrencyBRL, formatDateOnly, formatDateTime } from '../utils/format';
+import { formatCurrencyBRL, formatDateOnly, formatDateTime, historyEventLabel } from '../utils/format';
 
 interface FinancePageProps {
   receivablesData: ReceivablesResponse | null;
@@ -103,13 +103,24 @@ export const FinancePage: React.FC<FinancePageProps> = ({
     }
   }
 
+  function handleRowKeyDown(e: React.KeyboardEvent, code: string) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setSelectedCode(code);
+    }
+  }
+
   const summary = receivablesData?.summary;
 
   return (
     <>
-      {feedback && <div className={`alert alert--${feedback.type}`}>{feedback.text}</div>}
+      {feedback && (
+        <div role="status" className={`alert alert--${feedback.type}`}>
+          {feedback.text}
+        </div>
+      )}
 
-      <section className="kpi-grid">
+      <section className="kpi-grid" aria-label="Resumo financeiro">
         <div className="kpi-card">
           <span className="kpi-card__label">Em Aberto</span>
           <span className="kpi-card__value">{formatCurrencyBRL(summary?.openAmountCents ?? 0)}</span>
@@ -140,11 +151,12 @@ export const FinancePage: React.FC<FinancePageProps> = ({
               duplicidade.
             </span>
           </div>
-          <div className="btn-row">
+          <div className="btn-row" role="group" aria-label="Filtrar títulos por situação">
             {(['ALL', 'OPEN', 'OVERDUE', 'SETTLED'] as const).map((f) => (
               <button
                 key={f}
                 type="button"
+                aria-pressed={filter === f}
                 className={`btn ${filter === f ? 'btn--primary' : ''}`}
                 onClick={() => setFilter(f)}
               >
@@ -162,7 +174,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
 
         <div className="split-layout">
           <div className="table-wrap">
-            <table>
+            <table className="data-table">
               <thead>
                 <tr>
                   <th>Título</th>
@@ -174,28 +186,34 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {filteredItems.map((rec) => (
-                  <tr
-                    key={rec.id}
-                    className={`row-clickable ${selected?.id === rec.id ? 'row-selected' : ''}`}
-                    onClick={() => setSelectedCode(rec.code)}
-                  >
-                    <td>
-                      <strong>{rec.code}</strong>
-                    </td>
-                    <td>{rec.customer?.name}</td>
-                    <td className="small">
-                      {rec.order?.code} / {rec.invoice?.number}
-                    </td>
-                    <td>{formatDateOnly(rec.dueDate)}</td>
-                    <td>
-                      <strong>{formatCurrencyBRL(rec.amountCents)}</strong>
-                    </td>
-                    <td>
-                      <StatusBadge status={rec.status} isOverdue={rec.isOverdue} />
-                    </td>
-                  </tr>
-                ))}
+                {filteredItems.map((rec) => {
+                  const isSelected = selected?.id === rec.id;
+                  return (
+                    <tr
+                      key={rec.id}
+                      tabIndex={0}
+                      aria-selected={isSelected}
+                      className={`row-clickable ${isSelected ? 'row-selected' : ''}`}
+                      onClick={() => setSelectedCode(rec.code)}
+                      onKeyDown={(e) => handleRowKeyDown(e, rec.code)}
+                    >
+                      <td className="cell-nowrap">
+                        <strong>{rec.code}</strong>
+                      </td>
+                      <td>{rec.customer?.name}</td>
+                      <td className="small cell-nowrap">
+                        {rec.order?.code} / {rec.invoice?.number}
+                      </td>
+                      <td className="cell-nowrap">{formatDateOnly(rec.dueDate)}</td>
+                      <td className="cell-nowrap">
+                        <strong>{formatCurrencyBRL(rec.amountCents)}</strong>
+                      </td>
+                      <td className="cell-nowrap">
+                        <StatusBadge status={rec.status} isOverdue={rec.isOverdue} />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -232,7 +250,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                 <strong>Vencimento:</strong> {formatDateOnly(selected.dueDate)}
                 <br />
                 <strong>Chave de Idempotência:</strong>{' '}
-                <span className="mono">{selected.idempotencyKey}</span>
+                <span className="mono break-anywhere">{selected.idempotencyKey}</span>
                 {selected.settledAt && (
                   <>
                     <br />
@@ -269,7 +287,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
               </div>
 
               {selected.status === 'OPEN' ? (
-                <form onSubmit={handleSettle} className="card">
+                <form onSubmit={handleSettle} className="card" style={{ marginBottom: 14 }}>
                   <h4 style={{ margin: '0 0 10px' }}>Registrar Baixa Financeira</h4>
                   <div className="form-grid" style={{ marginBottom: 12 }}>
                     <div className="field">
@@ -313,10 +331,35 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                   </p>
                 </form>
               ) : (
-                <div className="alert alert--success">
+                <div className="alert alert--success" style={{ marginBottom: 14 }}>
                   Título liquidado. Novas tentativas de baixa são automaticamente bloqueadas (409 Conflict).
                 </div>
               )}
+
+              <h4 style={{ margin: '12px 0 8px' }}>
+                Histórico Financeiro (Criação, Duplicidade e Baixa)
+              </h4>
+              <ul className="timeline">
+                {(selected.history ?? []).length > 0 ? (
+                  (selected.history ?? []).map((evt) => (
+                    <li key={evt.id} className="timeline__item">
+                      <div className="timeline__meta">
+                        <strong>{historyEventLabel(evt.eventType)}</strong>
+                        <span>
+                          {evt.actor?.name ?? 'Sistema'} • {formatDateTime(evt.createdAt)}
+                        </span>
+                      </div>
+                      <div className="small">{evt.notes}</div>
+                    </li>
+                  ))
+                ) : (
+                  <li className="timeline__item">
+                    <div className="small muted">
+                      Nenhum evento financeiro registrado para este título até o momento.
+                    </div>
+                  </li>
+                )}
+              </ul>
             </div>
           )}
         </div>

@@ -3,7 +3,7 @@ import { ApiError, api } from '../api/client';
 import { DocumentFlow, type NavTab } from '../components/DocumentFlow';
 import { StatusBadge } from '../components/StatusBadge';
 import type { InvoicesResponse, SalesOrder, SimulatedInvoice, User } from '../types/erp';
-import { formatCnpj, formatCurrencyBRL, formatDateTime } from '../utils/format';
+import { cleanRejectionReason, formatCnpj, formatCurrencyBRL, formatDateTime } from '../utils/format';
 
 interface FiscalPageProps {
   invoicesData: InvoicesResponse | null;
@@ -132,13 +132,24 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
     }
   }
 
+  function handleRowKeyDown(e: React.KeyboardEvent, number: string) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setSelectedNumber(number);
+    }
+  }
+
   return (
     <>
       <div className="alert alert--warn">
         <strong>Aviso Importante:</strong> {invoicesData?.simulationDisclaimer}
       </div>
 
-      {feedback && <div className={`alert alert--${feedback.type}`}>{feedback.text}</div>}
+      {feedback && (
+        <div role="status" className={`alert alert--${feedback.type}`}>
+          {feedback.text}
+        </div>
+      )}
 
       {ordersReadyToInvoice.length > 0 && (
         <section className="card">
@@ -147,7 +158,7 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
               <h3 className="card__title">Pedidos Aprovados Aguardando Emissão Fiscal Simulada</h3>
               <span className="muted small">
                 Ao autorizar a NF-e simulada, o vínculo com o título em Contas a Receber é criado
-                automaticamente sem duplicidade.
+                automaticamente sem duplicidade. Perfil indicado: <strong>Fernanda Lima (Analista Fiscal)</strong>.
               </span>
             </div>
           </div>
@@ -179,7 +190,7 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
 
         <div className="split-layout">
           <div className="table-wrap">
-            <table>
+            <table className="data-table">
               <thead>
                 <tr>
                   <th>Número</th>
@@ -190,25 +201,31 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {invoices.map((inv) => (
-                  <tr
-                    key={inv.id}
-                    className={`row-clickable ${selectedInvoice?.id === inv.id ? 'row-selected' : ''}`}
-                    onClick={() => setSelectedNumber(inv.number)}
-                  >
-                    <td>
-                      <strong>{inv.number}</strong>
-                    </td>
-                    <td>{inv.order?.code}</td>
-                    <td className="mono small">
-                      {inv.cfop} / {inv.ncm}
-                    </td>
-                    <td>{inv.attemptCount}</td>
-                    <td>
-                      <StatusBadge status={inv.status} />
-                    </td>
-                  </tr>
-                ))}
+                {invoices.map((inv) => {
+                  const isSelected = selectedInvoice?.id === inv.id;
+                  return (
+                    <tr
+                      key={inv.id}
+                      tabIndex={0}
+                      aria-selected={isSelected}
+                      className={`row-clickable ${isSelected ? 'row-selected' : ''}`}
+                      onClick={() => setSelectedNumber(inv.number)}
+                      onKeyDown={(e) => handleRowKeyDown(e, inv.number)}
+                    >
+                      <td className="cell-nowrap">
+                        <strong>{inv.number}</strong>
+                      </td>
+                      <td className="cell-nowrap">{inv.order?.code}</td>
+                      <td className="mono small cell-nowrap">
+                        {inv.cfop} / {inv.ncm}
+                      </td>
+                      <td className="cell-nowrap">{inv.attemptCount}</td>
+                      <td className="cell-nowrap">
+                        <StatusBadge status={inv.status} />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -239,7 +256,8 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
 
               {selectedInvoice.status === 'REJECTED' && (
                 <div className="alert alert--danger" style={{ marginBottom: 14 }}>
-                  <strong>{selectedInvoice.rejectionCode}:</strong> {selectedInvoice.rejectionReason}
+                  <strong>{selectedInvoice.rejectionCode}:</strong>{' '}
+                  {cleanRejectionReason(selectedInvoice.rejectionCode, selectedInvoice.rejectionReason)}
                 </div>
               )}
 
@@ -251,7 +269,7 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
                   </div>
                   <div className="small">
                     <strong>Chave Simulada:</strong>{' '}
-                    <span className="mono">{selectedInvoice.accessKey}</span>
+                    <span className="mono break-anywhere">{selectedInvoice.accessKey}</span>
                   </div>
                   <div className="small">
                     <strong>Imposto Simulado:</strong> {formatCurrencyBRL(selectedInvoice.taxAmountCents)} •{' '}
@@ -262,14 +280,16 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
 
               {selectedInvoice.status === 'REJECTED' ? (
                 <form onSubmit={handleSaveFiscalFix} style={{ marginBottom: 14 }}>
-                  <div className="form-grid" style={{ marginBottom: 12 }}>
+                  <div className="fiscal-form-grid" style={{ marginBottom: 12 }}>
                     <div className="field">
-                      <label htmlFor="fix-cfop">CFOP (5102, 6102, 5405, 6404)</label>
+                      <label htmlFor="fix-cfop">CFOP</label>
                       <input id="fix-cfop" value={cfop} onChange={(e) => setCfop(e.target.value)} />
+                      <span className="field__hint">Aceitos: 5102, 6102, 5405, 6404</span>
                     </div>
                     <div className="field">
-                      <label htmlFor="fix-ncm">NCM (8 dígitos, ex.: 19059090)</label>
+                      <label htmlFor="fix-ncm">NCM</label>
                       <input id="fix-ncm" value={ncm} onChange={(e) => setNcm(e.target.value)} />
+                      <span className="field__hint">8 dígitos numéricos (ex.: 19059090)</span>
                     </div>
                     <div className="field">
                       <label htmlFor="fix-cnpj">CNPJ Destinatário</label>
@@ -278,14 +298,16 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
                         value={customerTaxId}
                         onChange={(e) => setCustomerTaxId(e.target.value)}
                       />
+                      <span className="field__hint">14 dígitos (fictício)</span>
                     </div>
                     <div className="field">
-                      <label htmlFor="fix-ie">Inscrição Estadual (ou ISENTO)</label>
+                      <label htmlFor="fix-ie">Inscrição Estadual</label>
                       <input
                         id="fix-ie"
                         value={customerIe}
                         onChange={(e) => setCustomerIe(e.target.value)}
                       />
+                      <span className="field__hint">8+ dígitos ou ISENTO</span>
                     </div>
                   </div>
                   <div className="btn-row">
@@ -301,6 +323,9 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
                       2. Reprocessar NF-e (Idempotente)
                     </button>
                   </div>
+                  <p className="muted small" style={{ marginTop: 8, marginBottom: 0 }}>
+                    Operação fiscal recomendada com o perfil <strong>Fernanda Lima (Analista Fiscal)</strong>.
+                  </p>
                 </form>
               ) : (
                 <div className="btn-row" style={{ marginBottom: 14 }}>
@@ -327,7 +352,7 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
               <p className="small muted">
                 CNPJ Destinatário: {formatCnpj(selectedInvoice.customerTaxId)} • IE:{' '}
                 {selectedInvoice.customerStateRegistration} • Chave de Idempotência:{' '}
-                <span className="mono">{selectedInvoice.idempotencyKey}</span>
+                <span className="mono break-anywhere">{selectedInvoice.idempotencyKey}</span>
               </p>
 
               <h4 style={{ margin: '12px 0 8px' }}>Histórico de Tentativas Fiscais</h4>
@@ -344,7 +369,7 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
                     </div>
                     <div className="small">
                       {att.rejectionReason
-                        ? `${att.rejectionCode}: ${att.rejectionReason}`
+                        ? `${att.rejectionCode}: ${cleanRejectionReason(att.rejectionCode, att.rejectionReason)}`
                         : 'Autorização simulada concluída com sucesso.'}
                     </div>
                   </li>

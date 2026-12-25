@@ -198,6 +198,28 @@ export class InMemoryPrismaService {
 
     this.salesOrderItems = [
       {
+        id: 'item-1041-1',
+        orderId: 'order-so-1041',
+        sku: 'BEB-ISO-012',
+        description: 'Caixa Bebida Isotônica 500ml (12 un)',
+        quantity: 20,
+        unitPriceCents: 6000,
+        lineTotalCents: 120000,
+        ncm: '22021000',
+        cfop: '6102',
+      },
+      {
+        id: 'item-1041-2',
+        orderId: 'order-so-1041',
+        sku: 'AGU-MIN-024',
+        description: 'Fardo Água Mineral Premium (24 un)',
+        quantity: 12,
+        unitPriceCents: 5000,
+        lineTotalCents: 60000,
+        ncm: '22011000',
+        cfop: '6102',
+      },
+      {
         id: 'item-1042-1',
         orderId: 'order-so-1042',
         sku: 'BEB-ISO-012',
@@ -219,9 +241,64 @@ export class InMemoryPrismaService {
         ncm: '22011000',
         cfop: '5102',
       },
+      {
+        id: 'item-1043-1',
+        orderId: 'order-so-1043',
+        sku: 'BEB-ISO-012',
+        description: 'Caixa Bebida Isotônica 500ml (12 un)',
+        quantity: 10,
+        unitPriceCents: 6000,
+        lineTotalCents: 60000,
+        ncm: '22021000',
+        cfop: '5102',
+      },
+      {
+        id: 'item-1043-2',
+        orderId: 'order-so-1043',
+        sku: 'AGU-MIN-024',
+        description: 'Fardo Água Mineral Premium (24 un)',
+        quantity: 8,
+        unitPriceCents: 5000,
+        lineTotalCents: 40000,
+        ncm: '22011000',
+        cfop: '5102',
+      },
+      {
+        id: 'item-1044-1',
+        orderId: 'order-so-1044',
+        sku: 'SNK-MIX-050',
+        description: 'Caixa Mix de Snacks Saudáveis (50 un)',
+        quantity: 25,
+        unitPriceCents: 10000,
+        lineTotalCents: 250000,
+        ncm: '00000000',
+        cfop: '6102',
+      },
     ];
 
     this.orderHistories = [
+      {
+        id: 'hist-1041-1',
+        orderId: 'order-so-1041',
+        actorId: 'user-mariana',
+        eventType: 'ORDER_CREATED',
+        fromStatus: null,
+        toStatus: OrderStatus.APPROVED,
+        notes: 'Pedido SO-1041 criado com 800 bps e aprovado automaticamente.',
+        metadata: { discountBps: 800 },
+        createdAt: daysAgo(20),
+      },
+      {
+        id: 'hist-1041-2',
+        orderId: 'order-so-1041',
+        actorId: 'user-fernanda',
+        eventType: 'RECEIVABLE_CREATED',
+        fromStatus: OrderStatus.APPROVED,
+        toStatus: OrderStatus.APPROVED,
+        notes: 'Título financeiro AR-000101 gerado automaticamente a partir da NF-e simulada NFE-SIM-000101.',
+        metadata: { receivableCode: 'AR-000101', amountCents: 165600 },
+        createdAt: daysAgo(19),
+      },
       {
         id: 'hist-1042-1',
         orderId: 'order-so-1042',
@@ -303,7 +380,7 @@ export class InMemoryPrismaService {
         taxAmountCents: 28500,
         totalCents: 237500,
         rejectionCode: 'SEFAZ-SIM-778',
-        rejectionReason: 'Rejeição simulada (SEFAZ-SIM-778): NCM inválido ("00000000").',
+        rejectionReason: 'NCM inválido ("00000000"). Informe um NCM numérico de 8 dígitos diferente de zeros.',
         attemptCount: 1,
         issuedById: 'user-fernanda',
         authorizedAt: null,
@@ -561,6 +638,28 @@ export class InMemoryPrismaService {
       const row = { id: nextId('hist'), createdAt: new Date(), ...data };
       this.orderHistories.push(row);
       return row;
+    },
+    findMany: async ({ where, include }: any = {}) => {
+      let rows = [...this.orderHistories];
+      if (where?.orderId) {
+        if (typeof where.orderId === 'string') {
+          rows = rows.filter((h) => h.orderId === where.orderId);
+        } else if (Array.isArray(where.orderId.in)) {
+          rows = rows.filter((h) => where.orderId.in.includes(h.orderId));
+        }
+      }
+      if (where?.eventType) {
+        if (typeof where.eventType === 'string') {
+          rows = rows.filter((h) => h.eventType === where.eventType);
+        } else if (Array.isArray(where.eventType.in)) {
+          rows = rows.filter((h) => where.eventType.in.includes(h.eventType));
+        }
+      }
+      rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      return rows.map((h) => ({
+        ...h,
+        actor: include?.actor ? this.users.find((u) => u.id === h.actorId) ?? null : undefined,
+      }));
     },
   };
 

@@ -48,7 +48,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         analista fiscal e financeiro.
       </div>
 
-      <section className="kpi-grid">
+      <section className="kpi-grid" aria-label="Indicadores operacionais">
         <div className="kpi-card">
           <span className="kpi-card__label">Pedidos Pendentes de Aprovação</span>
           <span className="kpi-card__value">{pendingOrders}</span>
@@ -73,7 +73,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <span className="kpi-card__value">
             {formatCurrencyBRL(receivablesData?.summary.settledAmountCents ?? 0)}
           </span>
-          <span className="kpi-card__hint">{receivablesData?.summary.settledCount ?? 0} título(s) liquidado(s)</span>
+          <span className="kpi-card__hint">
+            {receivablesData?.summary.settledCount ?? 0} título(s) liquidado(s)
+          </span>
         </div>
       </section>
 
@@ -107,54 +109,92 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <strong>Diagnóstico Funcional (Análogo a Alçada SAP SD):</strong> {inc001.diagnosis}
           </div>
 
-          <div className="grid-2" style={{ marginBottom: 16 }}>
-            <div className="card" style={{ background: '#fcfdff' }}>
-              <div className="card__header">
-                <strong>Pedido {inc001.order.code} (Caso do INC-001)</strong>
+          <div className="grid-2 comparison-grid" style={{ marginBottom: 16 }}>
+            <div className="card comparison-card" style={{ background: '#fcfdff' }}>
+              <div className="card__header comparison-card__header">
+                <strong className="comparison-card__title">Pedido {inc001.order.code} (Caso do INC-001)</strong>
                 <StatusBadge status={inc001.order.status} />
               </div>
-              <p className="small">
-                Subtotal: <strong>{formatCurrencyBRL(inc001.order.subtotalCents)}</strong>
-                <br />
-                Desconto: <strong>{formatBps(inc001.order.discountBps)}</strong> (-
-                {formatCurrencyBRL(inc001.order.discountAmountCents)})
-                <br />
-                Total: <strong>{formatCurrencyBRL(inc001.order.totalCents)}</strong>
-                <br />
-                Vendedora: <strong>{inc001.order.salesperson?.name}</strong>
-              </p>
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={() => onNavigate('orders', inc001.order.code)}
-              >
-                Abrir {inc001.order.code} e Testar Aprovação / SoD
-              </button>
+              <dl className="metric-list">
+                <div className="metric-list__row">
+                  <dt>Subtotal</dt>
+                  <dd>{formatCurrencyBRL(inc001.order.subtotalCents)}</dd>
+                </div>
+                <div className="metric-list__row">
+                  <dt>Desconto</dt>
+                  <dd>
+                    {formatBps(inc001.order.discountBps)} (-{formatCurrencyBRL(inc001.order.discountAmountCents)})
+                  </dd>
+                </div>
+                <div className="metric-list__row">
+                  <dt>Total</dt>
+                  <dd>{formatCurrencyBRL(inc001.order.totalCents)}</dd>
+                </div>
+                <div className="metric-list__row">
+                  <dt>Vendedor(a)</dt>
+                  <dd>{inc001.order.salesperson?.name ?? '—'}</dd>
+                </div>
+                <div className="metric-list__row">
+                  <dt>Liberação</dt>
+                  <dd>
+                    {inc001.order.status === 'PENDING_APPROVAL'
+                      ? 'Exige aprovação gerencial'
+                      : inc001.order.approvedBy
+                        ? `Aprovado por ${inc001.order.approvedBy.name}`
+                        : 'Aprovado'}
+                  </dd>
+                </div>
+              </dl>
+              <div className="comparison-card__footer">
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => onNavigate('orders', inc001.order.code)}
+                >
+                  Abrir {inc001.order.code} e Testar Aprovação / SoD
+                </button>
+              </div>
             </div>
 
             {comparison && (
-              <div className="card" style={{ background: '#f7fcf9' }}>
-                <div className="card__header">
-                  <strong>Pedido {comparison.code} (Fronteira Exata)</strong>
+              <div className="card comparison-card" style={{ background: '#f7fcf9' }}>
+                <div className="card__header comparison-card__header">
+                  <strong className="comparison-card__title">Pedido {comparison.code} (Fronteira Exata)</strong>
                   <StatusBadge status={comparison.status} />
                 </div>
-                <p className="small">
-                  Subtotal: <strong>{formatCurrencyBRL(comparison.subtotalCents)}</strong>
-                  <br />
-                  Desconto: <strong>{formatBps(comparison.discountBps)}</strong> (-
-                  {formatCurrencyBRL(comparison.discountAmountCents)})
-                  <br />
-                  Total: <strong>{formatCurrencyBRL(comparison.totalCents)}</strong>
-                  <br />
-                  Resultado: <strong>Aprovado automaticamente (≤ 1000 bps)</strong>
-                </p>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => onNavigate('orders', comparison.code)}
-                >
-                  Abrir {comparison.code} (Pronto para NF-e)
-                </button>
+                <dl className="metric-list">
+                  <div className="metric-list__row">
+                    <dt>Subtotal</dt>
+                    <dd>{formatCurrencyBRL(comparison.subtotalCents)}</dd>
+                  </div>
+                  <div className="metric-list__row">
+                    <dt>Desconto</dt>
+                    <dd>
+                      {formatBps(comparison.discountBps)} (-{formatCurrencyBRL(comparison.discountAmountCents)})
+                    </dd>
+                  </div>
+                  <div className="metric-list__row">
+                    <dt>Total</dt>
+                    <dd>{formatCurrencyBRL(comparison.totalCents)}</dd>
+                  </div>
+                  <div className="metric-list__row">
+                    <dt>Vendedor(a)</dt>
+                    <dd>{comparison.salesperson?.name ?? '—'}</dd>
+                  </div>
+                  <div className="metric-list__row">
+                    <dt>Liberação</dt>
+                    <dd>Aprovado automaticamente (≤ 1000 bps)</dd>
+                  </div>
+                </dl>
+                <div className="comparison-card__footer">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => onNavigate('orders', comparison.code)}
+                  >
+                    Abrir {comparison.code} (Pronto para NF-e)
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -177,21 +217,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
         <ol className="small" style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 8 }}>
           <li>
-            <strong>Segregação de Funções (SO-1042):</strong> Selecione <em>Mariana Souza</em> no topo, abra{' '}
-            <strong>SO-1042</strong> e tente aprovar — o sistema bloqueia e registra a tentativa no histórico.
-            Em seguida troque para <em>Carlos Mendes (Gerente)</em> e aprove.
+            <strong>Segregação de Funções (SO-1042):</strong> Selecione <em>Mariana Souza (Vendedora)</em> no
+            topo, abra <strong>SO-1042</strong> em <strong>Pedidos &amp; Aprovações</strong> e clique em{' '}
+            <em>Aprovar como Mariana Souza</em> — o sistema bloqueia (403) e registra a tentativa no histórico.
+            Em seguida troque para <em>Carlos Mendes (Gerente Comercial)</em> e aprove.
           </li>
           <li>
-            <strong>Emissão &amp; Rejeição Fiscal Corrigível (SO-1044):</strong> Acesse{' '}
-            <strong>Nota Fiscal Simulada</strong>, abra <strong>NFE-SIM-000102</strong> (rejeitada por NCM{' '}
-            <code>00000000</code>), corrija para <code>19059090</code> e clique em{' '}
-            <em>Reprocessar NF-e</em>.
+            <strong>Emissão &amp; Rejeição Fiscal Corrigível (SO-1044):</strong> Selecione{' '}
+            <em>Fernanda Lima (Analista Fiscal)</em>, acesse <strong>Nota Fiscal Simulada</strong>, abra{' '}
+            <strong>NFE-SIM-000102</strong> (rejeitada por NCM <code>00000000</code>), corrija o NCM para{' '}
+            <code>19059090</code>, clique em <em>1. Salvar Correção Fiscal</em> e depois em{' '}
+            <em>2. Reprocessar NF-e (Idempotente)</em>.
           </li>
           <li>
-            <strong>Idempotência &amp; Prevenção de Duplicidade:</strong> Clique novamente em{' '}
-            <em>Reprocessar NF-e</em> em uma nota já autorizada e veja que não cria segunda nota nem segundo
-            título. Em <strong>Contas a Receber</strong>, teste <em>Simular Geração Duplicada</em> e faça a{' '}
-            <strong>Baixa</strong> do título vencido <strong>AR-000101</strong> usando <em>Rafael Oliveira</em>.
+            <strong>Idempotência &amp; Prevenção de Duplicidade (AR-000101):</strong> Na nota já autorizada,
+            clique em <em>Testar Reprocessamento Idempotente (Sem Duplicar)</em>. Em{' '}
+            <strong>Contas a Receber</strong>, teste <em>Simular Duplicidade (Nova Chave → 409)</em> e{' '}
+            <em>Reenviar com Mesma Chave (Idempotente)</em>, e realize a baixa do título vencido{' '}
+            <strong>AR-000101</strong> usando <em>Rafael Oliveira (Analista Financeiro)</em>.
           </li>
         </ol>
       </section>

@@ -16,6 +16,7 @@ interface DocumentFlowProps {
 
 /**
  * Fluxo de Documentos (inspirado no SAP Document Flow: Pedido SD -> NF-e -> Título FI-AR).
+ * As setas alternam automaticamente entre horizontal (→) e vertical (↓) quando o fluxo empilha.
  */
 export const DocumentFlow: React.FC<DocumentFlowProps> = ({
   orderCode,
@@ -28,47 +29,59 @@ export const DocumentFlow: React.FC<DocumentFlowProps> = ({
   onNavigate,
 }) => {
   return (
-    <div className="doc-flow" aria-label="Fluxo de documentos integrado">
-      <button
-        type="button"
-        className="doc-flow__node"
-        onClick={() => orderCode && onNavigate?.('orders', orderCode)}
-        disabled={!orderCode}
-      >
-        <span className="doc-flow__label">1. Pedido (Vendas)</span>
-        <strong>{orderCode ?? '—'}</strong>
-        {orderStatus && <StatusBadge status={orderStatus} />}
-      </button>
+    <div className="doc-flow-wrap">
+      <div className="doc-flow" role="region" aria-label="Fluxo de documentos integrado">
+        <button
+          type="button"
+          className="doc-flow__node"
+          onClick={() => orderCode && onNavigate?.('orders', orderCode)}
+          disabled={!orderCode}
+        >
+          <span className="doc-flow__label">1. Pedido (Vendas)</span>
+          <strong className="cell-nowrap">{orderCode ?? '—'}</strong>
+          {orderStatus && <StatusBadge status={orderStatus} />}
+        </button>
 
-      <span className="doc-flow__arrow">→</span>
+        <span className="doc-flow__arrow" aria-hidden="true">
+          <span className="doc-flow__arrow-h">→</span>
+          <span className="doc-flow__arrow-v">↓</span>
+        </span>
 
-      <button
-        type="button"
-        className="doc-flow__node"
-        onClick={() => onNavigate?.('fiscal', invoiceNumber ?? undefined)}
-        disabled={!invoiceNumber}
-      >
-        <span className="doc-flow__label">2. NF-e Simulada (Fiscal)</span>
-        <strong>{invoiceNumber ?? 'Não emitida'}</strong>
-        {invoiceStatus ? <StatusBadge status={invoiceStatus} /> : <span className="muted">Aguardando emissão</span>}
-      </button>
+        <button
+          type="button"
+          className="doc-flow__node"
+          onClick={() => onNavigate?.('fiscal', invoiceNumber ?? undefined)}
+          disabled={!invoiceNumber}
+        >
+          <span className="doc-flow__label">2. NF-e Simulada (Fiscal)</span>
+          <strong className="cell-nowrap">{invoiceNumber ?? 'Não emitida'}</strong>
+          {invoiceStatus ? (
+            <StatusBadge status={invoiceStatus} />
+          ) : (
+            <span className="muted small">Aguardando emissão</span>
+          )}
+        </button>
 
-      <span className="doc-flow__arrow">→</span>
+        <span className="doc-flow__arrow" aria-hidden="true">
+          <span className="doc-flow__arrow-h">→</span>
+          <span className="doc-flow__arrow-v">↓</span>
+        </span>
 
-      <button
-        type="button"
-        className="doc-flow__node"
-        onClick={() => onNavigate?.('finance', receivableCode ?? undefined)}
-        disabled={!receivableCode}
-      >
-        <span className="doc-flow__label">3. Contas a Receber (Finanças)</span>
-        <strong>{receivableCode ?? 'Sem título'}</strong>
-        {receivableStatus ? (
-          <StatusBadge status={receivableStatus} isOverdue={receivableOverdue} />
-        ) : (
-          <span className="muted">Gerado após autorização</span>
-        )}
-      </button>
+        <button
+          type="button"
+          className="doc-flow__node"
+          onClick={() => onNavigate?.('finance', receivableCode ?? undefined)}
+          disabled={!receivableCode}
+        >
+          <span className="doc-flow__label">3. Contas a Receber (Finanças)</span>
+          <strong className="cell-nowrap">{receivableCode ?? 'Sem título'}</strong>
+          {receivableStatus ? (
+            <StatusBadge status={receivableStatus} isOverdue={receivableOverdue} />
+          ) : (
+            <span className="muted small">Gerado após autorização</span>
+          )}
+        </button>
+      </div>
     </div>
   );
 };

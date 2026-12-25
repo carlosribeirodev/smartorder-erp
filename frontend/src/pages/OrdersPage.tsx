@@ -7,6 +7,7 @@ import {
   formatBps,
   formatCurrencyBRL,
   formatDateTime,
+  historyEventLabel,
   previewDiscountCalculation,
   roleLabel,
 } from '../utils/format';
@@ -36,7 +37,6 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   );
   const [loadingAction, setLoadingAction] = useState(false);
 
-  // Formulário de novo pedido
   const [showCreate, setShowCreate] = useState(false);
   const [newCustomerId, setNewCustomerId] = useState(customers[0]?.id ?? 'cust-horizonte');
   const [newSubtotalReais, setNewSubtotalReais] = useState('1000.00');
@@ -157,9 +157,20 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
     }
   }
 
+  function handleRowKeyDown(e: React.KeyboardEvent, code: string) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setSelectedCode(code);
+    }
+  }
+
   return (
     <>
-      {feedback && <div className={`alert alert--${feedback.type}`}>{feedback.text}</div>}
+      {feedback && (
+        <div role="status" className={`alert alert--${feedback.type}`}>
+          {feedback.text}
+        </div>
+      )}
 
       <div className="card">
         <div className="card__header">
@@ -206,7 +217,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                 />
               </div>
               <div className="field">
-                <label htmlFor="order-bps">Desconto (pontos-base: 1000 = 10%)</label>
+                <label htmlFor="order-bps">Desconto (pontos-base)</label>
                 <input
                   id="order-bps"
                   type="number"
@@ -216,14 +227,17 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                   onChange={(e) => setNewDiscountBps(e.target.value)}
                   required
                 />
+                <span className="field__hint">1000 bps = 10,00%</span>
               </div>
               <div className="field">
                 <label htmlFor="order-cfop">CFOP Padrão</label>
                 <input id="order-cfop" value={newCfop} onChange={(e) => setNewCfop(e.target.value)} />
+                <span className="field__hint">Ex.: 5102 ou 6102</span>
               </div>
               <div className="field">
-                <label htmlFor="order-ncm">NCM Padrão (use 00000000 p/ testar rejeição)</label>
+                <label htmlFor="order-ncm">NCM Padrão</label>
                 <input id="order-ncm" value={newNcm} onChange={(e) => setNewNcm(e.target.value)} />
+                <span className="field__hint">8 dígitos numéricos</span>
               </div>
             </div>
 
@@ -249,7 +263,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
 
         <div className="split-layout">
           <div className="table-wrap">
-            <table>
+            <table className="data-table">
               <thead>
                 <tr>
                   <th>Pedido</th>
@@ -261,26 +275,32 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {orders.map((order) => (
-                  <tr
-                    key={order.id}
-                    className={`row-clickable ${selectedDetail?.code === order.code ? 'row-selected' : ''}`}
-                    onClick={() => setSelectedCode(order.code)}
-                  >
-                    <td>
-                      <strong>{order.code}</strong>
-                    </td>
-                    <td>{order.customer?.name}</td>
-                    <td>{order.salesperson?.name}</td>
-                    <td>{formatBps(order.discountBps)}</td>
-                    <td>
-                      <strong>{formatCurrencyBRL(order.totalCents)}</strong>
-                    </td>
-                    <td>
-                      <StatusBadge status={order.status} />
-                    </td>
-                  </tr>
-                ))}
+                {orders.map((order) => {
+                  const isSelected = selectedDetail?.code === order.code;
+                  return (
+                    <tr
+                      key={order.id}
+                      tabIndex={0}
+                      aria-selected={isSelected}
+                      className={`row-clickable ${isSelected ? 'row-selected' : ''}`}
+                      onClick={() => setSelectedCode(order.code)}
+                      onKeyDown={(e) => handleRowKeyDown(e, order.code)}
+                    >
+                      <td className="cell-nowrap">
+                        <strong>{order.code}</strong>
+                      </td>
+                      <td>{order.customer?.name}</td>
+                      <td className="cell-nowrap">{order.salesperson?.name}</td>
+                      <td className="cell-nowrap">{formatBps(order.discountBps)}</td>
+                      <td className="cell-nowrap">
+                        <strong>{formatCurrencyBRL(order.totalCents)}</strong>
+                      </td>
+                      <td className="cell-nowrap">
+                        <StatusBadge status={order.status} />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -324,6 +344,48 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                   receivableStatus={selectedDetail.receivable?.status}
                   onNavigate={onNavigate}
                 />
+              </div>
+
+              <div className="subpanel" style={{ marginBottom: 14 }}>
+                <h4 className="subpanel__title">Itens do Pedido</h4>
+                <div className="table-wrap">
+                  <table className="data-table data-table--compact">
+                    <thead>
+                      <tr>
+                        <th>SKU</th>
+                        <th>Item</th>
+                        <th>Qtd.</th>
+                        <th>NCM</th>
+                        <th>CFOP</th>
+                        <th>Unitário</th>
+                        <th>Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(selectedDetail.items ?? []).length > 0 ? (
+                        (selectedDetail.items ?? []).map((item) => (
+                          <tr key={item.id}>
+                            <td className="mono cell-nowrap">{item.sku}</td>
+                            <td>{item.description}</td>
+                            <td className="cell-nowrap">{item.quantity}</td>
+                            <td className="mono cell-nowrap">{item.ncm}</td>
+                            <td className="mono cell-nowrap">{item.cfop}</td>
+                            <td className="cell-nowrap">{formatCurrencyBRL(item.unitPriceCents)}</td>
+                            <td className="cell-nowrap">
+                              <strong>{formatCurrencyBRL(item.lineTotalCents)}</strong>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={7} className="muted small">
+                            Nenhum item detalhado encontrado para este pedido.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               {selectedDetail.status === 'PENDING_APPROVAL' && (
@@ -391,7 +453,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                 {(selectedDetail.history ?? []).map((evt) => (
                   <li key={evt.id} className="timeline__item">
                     <div className="timeline__meta">
-                      <strong>{evt.eventType}</strong>
+                      <strong>{historyEventLabel(evt.eventType)}</strong>
                       <span>
                         {evt.actor?.name ?? 'Sistema'} • {formatDateTime(evt.createdAt)}
                       </span>

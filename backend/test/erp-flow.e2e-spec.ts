@@ -259,5 +259,14 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
       .expect(409);
 
     expect(doubleSettleRes.body.code).toBe('RECEIVABLE_ALREADY_SETTLED');
+
+    // 6. Histórico financeiro do título exibe criação, duplicidade e baixa
+    const recDetail = await request(app.getHttpServer())
+      .get('/api/receivables/AR-000101')
+      .expect(200);
+    const eventTypes = (recDetail.body.history ?? []).map((e: any) => e.eventType);
+    expect(eventTypes).toContain('RECEIVABLE_CREATED');
+    expect(eventTypes).toContain('RECEIVABLE_DUPLICATE_PREVENTED');
+    expect(eventTypes).toContain('RECEIVABLE_SETTLED');
   });
 });

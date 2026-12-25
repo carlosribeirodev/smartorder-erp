@@ -26,7 +26,7 @@ export function validateFiscalPayload(input: FiscalValidationInput): FiscalValid
     return {
       valid: false,
       rejectionCode: 'SEFAZ-SIM-519',
-      rejectionReason: `Rejeição simulada (SEFAZ-SIM-519): CFOP "${cfop}" não permitido. Utilize um CFOP válido (${ERP_RULES.ALLOWED_CFOPS.join(', ')}).`,
+      rejectionReason: `CFOP "${cfop}" não permitido na validação simulada. Utilize um CFOP válido (${ERP_RULES.ALLOWED_CFOPS.join(', ')}).`,
     };
   }
 
@@ -35,7 +35,7 @@ export function validateFiscalPayload(input: FiscalValidationInput): FiscalValid
     return {
       valid: false,
       rejectionCode: 'SEFAZ-SIM-778',
-      rejectionReason: `Rejeição simulada (SEFAZ-SIM-778): NCM inválido ("${ncm}"). Informe um NCM numérico de 8 dígitos diferente de zeros (ex.: 22021000 ou 19059090).`,
+      rejectionReason: `NCM inválido ("${ncm}"). Informe um NCM numérico de 8 dígitos diferente de zeros (ex.: 22021000 ou 19059090).`,
     };
   }
 
@@ -44,7 +44,7 @@ export function validateFiscalPayload(input: FiscalValidationInput): FiscalValid
     return {
       valid: false,
       rejectionCode: 'SEFAZ-SIM-207',
-      rejectionReason: `Rejeição simulada (SEFAZ-SIM-207): CNPJ do destinatário inválido ("${input.customerTaxId}"). Informe 14 dígitos válidos.`,
+      rejectionReason: `CNPJ do destinatário inválido ("${input.customerTaxId}"). Informe 14 dígitos válidos.`,
     };
   }
 
@@ -54,7 +54,7 @@ export function validateFiscalPayload(input: FiscalValidationInput): FiscalValid
       valid: false,
       rejectionCode: 'SEFAZ-SIM-232',
       rejectionReason:
-        'Rejeição simulada (SEFAZ-SIM-232): Inscrição Estadual ausente ou inválida. Informe ao menos 8 dígitos ou "ISENTO".',
+        'Inscrição Estadual ausente ou inválida. Informe ao menos 8 dígitos ou "ISENTO".',
     };
   }
 
@@ -63,7 +63,7 @@ export function validateFiscalPayload(input: FiscalValidationInput): FiscalValid
       valid: false,
       rejectionCode: 'SEFAZ-SIM-610',
       rejectionReason:
-        'Rejeição simulada (SEFAZ-SIM-610): Alíquota de imposto fora da faixa aceita (0 a 5000 bps).',
+        'Alíquota de imposto fora da faixa aceita (0 a 5000 bps).',
     };
   }
 

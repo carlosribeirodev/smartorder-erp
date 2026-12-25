@@ -100,6 +100,7 @@ export interface Receivable {
   order?: SalesOrder;
   invoice?: SimulatedInvoice;
   settledBy?: User | null;
+  history?: OrderHistoryEvent[];
 }
 
 export interface SupportTicket {
