@@ -1,6 +1,7 @@
 import {
   InvoiceStatus,
   OrderStatus,
+  Prisma,
   PrismaClient,
   ReceivableStatus,
   UserRole,
@@ -10,9 +11,9 @@ import { ensureIntegrationsSeed } from './seed-integrations';
 import { ensureServiceDeskTickets } from './seed-service-desk';
 import { ensureSupplyChainSeed } from './seed-supply';
 
-const prisma = new PrismaClient();
-
-async function main() {
+export async function seedSmartDistribuidora(
+  prisma: Prisma.TransactionClient | PrismaClient,
+) {
   // 1. Usuários fictícios da SmartDistribuidora
   const users = [
     {
@@ -536,11 +537,14 @@ async function main() {
   console.log('Seed da SmartDistribuidora concluído com sucesso: usuários, clientes, SO-1041..SO-1044 e INC-001..INC-008.');
 }
 
-main()
-  .catch((error) => {
-    console.error('Erro ao executar seed:', error);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+if (require.main === module) {
+  const prisma = new PrismaClient();
+  seedSmartDistribuidora(prisma)
+    .catch((error) => {
+      console.error('Erro ao executar seed:', error);
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}

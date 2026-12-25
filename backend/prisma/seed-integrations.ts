@@ -2,13 +2,17 @@ import {
   IntegrationDirection,
   IntegrationFormat,
   IntegrationStatus,
+  Prisma,
   PrismaClient,
 } from '@prisma/client';
 
 /**
  * Popula mensagens iniciais fictícias do Monitor de Integrações (JSON e XML) de forma idempotente.
  */
-export async function ensureIntegrationsSeed(prisma: PrismaClient, referenceDate = new Date()) {
+export async function ensureIntegrationsSeed(
+  prisma: Prisma.TransactionClient | PrismaClient,
+  referenceDate = new Date(),
+) {
   const hoursAgo = (h: number) => new Date(referenceDate.getTime() - h * 60 * 60 * 1000);
 
   const messages = [

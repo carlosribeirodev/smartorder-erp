@@ -1,6 +1,5 @@
-import { PrismaClient, TicketStatus } from '@prisma/client';
-import { execFileSync } from 'node:child_process';
-import * as path from 'node:path';
+import { Prisma, PrismaClient, TicketStatus } from '@prisma/client';
+import { seedSmartDistribuidora } from '../prisma/seed';
 
 export interface LabSafetyCheckResult {
   safe: boolean;
@@ -46,7 +45,8 @@ export function evaluateLocalLabSafety(env: Record<string, string | undefined>):
     };
   }
 
-  const host = parsed.hostname.toLowerCase();
+  // URL.hostname para IPv6 retorna "[::1]" com colchetes no Node.js
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (!LOCAL_LAB_HOSTS.has(host)) {
     return {
       safe: false,
@@ -73,42 +73,83 @@ export function evaluateLocalLabSafety(env: Record<string, string | undefined>):
   return { safe: true };
 }
 
-async function wipeOperationalData(prisma: PrismaClient) {
-  // Ordem respeitando chaves estrangeiras sem usar DROP SCHEMA (preserva migrations)
-  await prisma.scenarioHistory.deleteMany();
-  await prisma.scenarioState.deleteMany();
-  await prisma.integrationLog.deleteMany();
-  await prisma.integrationMessage.deleteMany();
-  await prisma.ticketHistory.deleteMany();
-  await prisma.ticketComment.deleteMany();
-  await prisma.ticketAttachment.deleteMany();
-  await prisma.supportTicket.deleteMany();
-  await prisma.payable.deleteMany();
-  await prisma.purchaseOrderItem.deleteMany();
-  await prisma.purchaseOrder.deleteMany();
-  await prisma.inventoryMovement.deleteMany();
-  await prisma.inventoryBalance.deleteMany();
-  await prisma.product.deleteMany();
-  await prisma.receivable.deleteMany();
-  await prisma.invoiceAttempt.deleteMany();
-  await prisma.simulatedInvoice.deleteMany();
-  await prisma.orderHistory.deleteMany();
-  await prisma.salesOrderItem.deleteMany();
-  await prisma.salesOrder.deleteMany();
+async function wipeOperationalData(tx: Prisma.TransactionClient) {
+  // Ordem respeitando chaves estrangeiras sem usar DROP SCHEMA (preserva migrations e contas/senhas)
+  await tx.scenarioHistory.deleteMany();
+  await tx.scenarioState.deleteMany();
+  await tx.integrationLog.deleteMany();
+  await tx.integrationMessage.deleteMany();
+  await tx.ticketHistory.deleteMany();
+  await tx.ticketComment.deleteMany();
+  await tx.ticketAttachment.deleteMany();
+  await tx.supportTicket.deleteMany();
+  await tx.payable.deleteMany();
+  await tx.purchaseOrderItem.deleteMany();
+  await tx.purchaseOrder.deleteMany();
+  await tx.inventoryMovement.deleteMany();
+  await tx.inventoryBalance.deleteMany();
+  await tx.product.deleteMany();
+  await tx.receivable.deleteMany();
+  await tx.invoiceAttempt.deleteMany();
+  await tx.simulatedInvoice.deleteMany();
+  await tx.orderHistory.deleteMany();
+  await tx.salesOrderItem.deleteMany();
+  await tx.salesOrder.deleteMany();
 }
 
-async function runSeed() {
-  const seedScript = path.resolve(__dirname, '../prisma/seed.ts');
-  execFileSync('npx', ['tsx', seedScript], {
-    stdio: 'inherit',
-    env: process.env,
-  });
+export type LabRestoreMode = 'reset' | '001' | '002' | 'lab:001' | 'lab:002';
+
+export interface LabRestoreOptions {
+  /** Hook opcional para testes de rollback atômico após limpeza e antes/durante seed. */
+  beforeSeedHook?: (tx: Prisma.TransactionClient) => Promise<void>;
+}
+
+/**
+ * Executa a restauração completa de forma ATÔMICA em uma única transação:
+ * se qualquer etapa (limpeza, seed ou ajuste do cenário) falhar, todo o banco
+ * é preservado integralmente pelo rollback transacional do PostgreSQL.
+ */
+export async function runAtomicLabRestore(
+  prisma: PrismaClient,
+  mode: LabRestoreMode = 'reset',
+  options?: LabRestoreOptions,
+): Promise<string> {
+  return prisma.$transaction(
+    async (tx) => {
+      await wipeOperationalData(tx);
+
+      if (options?.beforeSeedHook) {
+        await options.beforeSeedHook(tx);
+      }
+
+      await seedSmartDistribuidora(tx);
+
+      if (mode === '001' || mode === 'lab:001') {
+        await tx.supportTicket.updateMany({
+          where: { code: 'INC-001' },
+          data: { status: TicketStatus.OPEN, diagnosis: '' },
+        });
+        return '[LAB 001] Pronto: SO-1042 (PENDING_APPROVAL), SO-1043 (APPROVED) e INC-001 ativos.';
+      }
+
+      if (mode === '002' || mode === 'lab:002') {
+        await tx.supportTicket.updateMany({
+          where: { code: { in: ['INC-002', 'INC-003', 'INC-005', 'INC-006'] } },
+          data: { status: TicketStatus.OPEN, diagnosis: '' },
+        });
+        return '[LAB 002] Pronto: NFE-SIM-000102 (REJECTED), AR-000101 (OPEN/Vencido) e INC-002/003/005/006 ativos.';
+      }
+
+      return '[LAB RESET] Banco local restaurado atomicamente para o estado inicial completo.';
+    },
+    { timeout: 60000 },
+  );
 }
 
 async function main() {
-  const mode = (process.argv[2] ?? 'reset').toLowerCase();
+  const mode = (process.argv[2] ?? 'reset').toLowerCase() as LabRestoreMode;
   if (!['reset', 'lab:001', 'lab:002', '001', '002'].includes(mode)) {
-    console.error('Uso: tsx scripts/lab-manage.ts <reset|001|002>');
+    console.error('Uso: npm run lab:reset | lab:001 | lab:002');
     process.exit(1);
   }
 
@@ -120,39 +161,14 @@ async function main() {
 
   const prisma = new PrismaClient();
   try {
-    console.log(`[LAB] Preparando banco local (${mode})...`);
-    await wipeOperationalData(prisma);
-    await prisma.$disconnect();
-
-    // Executa seed base idempotente (restaura SO-1041..1044 e INC-001..008)
-    await runSeed();
-
-    const prismaPost = new PrismaClient();
-    try {
-      if (mode === '001' || mode === 'lab:001') {
-        // Lab A001: foco em INC-001 com SO-1042 pendente e SO-1043 aprovado automaticamente
-        await prismaPost.supportTicket.updateMany({
-          where: { code: 'INC-001' },
-          data: { status: TicketStatus.OPEN, diagnosis: '' },
-        });
-        console.log('[LAB 001] Pronto: SO-1042 (PENDING_APPROVAL), SO-1043 (APPROVED) e INC-001 ativos para investigação.');
-      } else if (mode === '002' || mode === 'lab:002') {
-        // Lab A002: foco em rejeição fiscal (NFE-SIM-000102), título vencido (AR-000101) e INC-002..006
-        await prismaPost.supportTicket.updateMany({
-          where: { code: { in: ['INC-002', 'INC-003', 'INC-005', 'INC-006'] } },
-          data: { status: TicketStatus.OPEN, diagnosis: '' },
-        });
-        console.log('[LAB 002] Pronto: NFE-SIM-000102 (REJECTED), AR-000101 (OPEN/Vencido) e INC-002/003/005/006 ativos.');
-      } else {
-        console.log('[LAB RESET] Banco local restaurado para o estado inicial completo do laboratório.');
-      }
-    } finally {
-      await prismaPost.$disconnect();
-    }
+    console.log(`[LAB] Preparando banco local atomicamente (${mode})...`);
+    const summary = await runAtomicLabRestore(prisma, mode);
+    console.log(summary);
   } catch (err) {
-    console.error('[LAB] Falha ao preparar laboratório:', err);
-    await prisma.$disconnect();
+    console.error('[LAB] Falha ao preparar laboratório (rollback transacional aplicado; dados preservados):', err);
     process.exit(1);
+  } finally {
+    await prisma.$disconnect();
   }
 }
 

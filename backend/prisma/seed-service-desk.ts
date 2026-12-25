@@ -1,10 +1,13 @@
-import { PrismaClient, TicketPriority, TicketStatus } from '@prisma/client';
+import { Prisma, PrismaClient, TicketPriority, TicketStatus } from '@prisma/client';
 
 /**
  * Popula os 8 chamados operacionais fictícios da Central Service Desk (INC-001..INC-008)
  * de forma idempotente, apenas com relatos e evidências realistas de usuários.
  */
-export async function ensureServiceDeskTickets(prisma: PrismaClient, referenceDate = new Date()) {
+export async function ensureServiceDeskTickets(
+  prisma: Prisma.TransactionClient | PrismaClient,
+  referenceDate = new Date(),
+) {
   const hoursAgo = (h: number) => new Date(referenceDate.getTime() - h * 60 * 60 * 1000);
 
   const ticketsData = [

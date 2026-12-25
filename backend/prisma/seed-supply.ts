@@ -1,6 +1,7 @@
 import {
   InventoryMovementType,
   PayableStatus,
+  Prisma,
   PrismaClient,
   PurchaseOrderStatus,
 } from '@prisma/client';
@@ -9,7 +10,10 @@ import {
  * Popula cadastros de Produtos, Fornecedores, Estoque, Pedidos de Compra e Contas a Pagar
  * de forma idempotente (nunca sobrescreve saldos ou registros já alterados).
  */
-export async function ensureSupplyChainSeed(prisma: PrismaClient, referenceDate = new Date()) {
+export async function ensureSupplyChainSeed(
+  prisma: Prisma.TransactionClient | PrismaClient,
+  referenceDate = new Date(),
+) {
   const daysAgo = (d: number) => new Date(referenceDate.getTime() - d * 24 * 60 * 60 * 1000);
   const daysFromNow = (d: number) => new Date(referenceDate.getTime() + d * 24 * 60 * 60 * 1000);
 
