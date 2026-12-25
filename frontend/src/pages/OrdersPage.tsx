@@ -175,10 +175,9 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       <div className="card">
         <div className="card__header">
           <div>
-            <h2 className="card__title">Pedidos de Venda &amp; Alçada de Desconto</h2>
+            <h2 className="card__title">Pedidos de Venda &amp; Aprovações</h2>
             <span className="muted small">
-              Regra ativa: até <strong>1000 bps (10,00%)</strong> aprovação automática • acima de{' '}
-              <strong>1000 bps</strong> requer decisão de gerente diferente do vendedor.
+              Criação de pedidos, consulta de itens (SKU, quantidade e NCM), decisões gerenciais e trilha de auditoria.
             </span>
           </div>
           <button
@@ -241,18 +240,11 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
               </div>
             </div>
 
-            <div
-              className={`alert ${preview.requiresApproval ? 'alert--warn' : 'alert--success'}`}
-              style={{ marginTop: 12, marginBottom: 12 }}
-            >
-              <strong>Prévia:</strong> Vendedor ativo: <strong>{currentUser?.name}</strong> • Desconto:{' '}
+            <div className="alert alert--info" style={{ marginTop: 12, marginBottom: 12 }}>
+              <strong>Resumo do Cálculo:</strong> Vendedor: <strong>{currentUser?.name}</strong> • Desconto:{' '}
               <strong>{formatBps(preview.discountBps)}</strong> (-{formatCurrencyBRL(preview.discountAmountCents)}) •
-              Total: <strong>{formatCurrencyBRL(preview.totalCents)}</strong> →{' '}
-              <strong>
-                {preview.requiresApproval
-                  ? 'Ficará PENDENTE DE APROVAÇÃO (> 1000 bps)'
-                  : 'Será APROVADO AUTOMATICAMENTE (≤ 1000 bps)'}
-              </strong>
+              Total estimado: <strong>{formatCurrencyBRL(preview.totalCents)}</strong>. A política de aprovação será
+              aplicada no servidor ao salvar.
             </div>
 
             <button type="submit" className="btn btn--primary" disabled={loadingAction}>
@@ -418,8 +410,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                     </button>
                   </div>
                   <p className="muted small" style={{ marginTop: 8, marginBottom: 0 }}>
-                    Dica didática: tente aprovar com <strong>{selectedDetail.salesperson?.name}</strong> para
-                    ver o bloqueio de Segregação de Funções (403) e a gravação no histórico abaixo.
+                    A autorização da decisão e as regras de segregação de funções são validadas pelo servidor.
                   </p>
                 </div>
               )}

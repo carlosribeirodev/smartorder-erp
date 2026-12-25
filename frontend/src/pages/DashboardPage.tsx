@@ -1,5 +1,4 @@
 import React from 'react';
-import { api } from '../api/client';
 import { DocumentFlow, type NavTab } from '../components/DocumentFlow';
 import { StatusBadge } from '../components/StatusBadge';
 import type {
@@ -25,39 +24,38 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   invoicesData,
   receivablesData,
   onNavigate,
-  onRefreshAll,
 }) => {
-  const inc001 = incidentsData?.tickets.find((t) => t.code === 'INC-001') ?? incidentsData?.tickets[0];
+  const tickets = incidentsData?.tickets ?? [];
+  const inc001 = tickets.find((t) => t.code === 'INC-001') ?? tickets[0];
   const comparison = incidentsData?.comparisonOrder;
 
   const pendingOrders = orders.filter((o) => o.status === 'PENDING_APPROVAL').length;
   const rejectedInvoices = invoicesData?.items.filter((i) => i.status === 'REJECTED').length ?? 0;
   const overdueReceivables = receivablesData?.summary.overdueCount ?? 0;
-
-  async function handleResolveTicket(id: string) {
-    await api.updateIncidentStatus(id, 'RESOLVED');
-    await onRefreshAll();
-  }
+  const openTickets = tickets.filter((t) => t.status !== 'RESOLVED').length;
 
   return (
     <>
       <div className="alert alert--info">
-        <strong>Bem-vindo ao SmartOrder ERP (SmartDistribuidora)</strong> — ERP didático inspirado em fluxos
-        e incidentes reais de integração SAP (Vendas/SD → NF-e Simulada → Contas a Receber/FI-AR). Use o
-        seletor de <strong>Usuário Ativo</strong> no topo direito para alternar entre vendedora, gerente,
-        analista fiscal e financeiro.
+        <strong>SmartOrder ERP (SmartDistribuidora)</strong> — Ambiente operacional simulado (Vendas → Fiscal
+        Simulado → Financeiro → Central Service Desk). Dados 100% fictícios, sem emissão fiscal real.
       </div>
 
       <section className="kpi-grid" aria-label="Indicadores operacionais">
         <div className="kpi-card">
+          <span className="kpi-card__label">Chamados Ativos (Service Desk)</span>
+          <span className="kpi-card__value">{openTickets}</span>
+          <span className="kpi-card__hint">{tickets.length} chamado(s) registrado(s)</span>
+        </div>
+        <div className="kpi-card">
           <span className="kpi-card__label">Pedidos Pendentes de Aprovação</span>
           <span className="kpi-card__value">{pendingOrders}</span>
-          <span className="kpi-card__hint">Regra: desconto &gt; 1000 bps (10,00%)</span>
+          <span className="kpi-card__hint">Aguardando decisão na fila comercial</span>
         </div>
         <div className="kpi-card">
           <span className="kpi-card__label">NF-es Simuladas Rejeitadas</span>
           <span className="kpi-card__value">{rejectedInvoices}</span>
-          <span className="kpi-card__hint">Aguardando correção e reprocessamento</span>
+          <span className="kpi-card__hint">Aguardando revisão fiscal</span>
         </div>
         <div className="kpi-card">
           <span className="kpi-card__label">Títulos a Receber em Aberto</span>
@@ -68,51 +66,38 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             {receivablesData?.summary.openCount ?? 0} em aberto ({overdueReceivables} vencido(s))
           </span>
         </div>
-        <div className="kpi-card">
-          <span className="kpi-card__label">Total Recebido (Baixado)</span>
-          <span className="kpi-card__value">
-            {formatCurrencyBRL(receivablesData?.summary.settledAmountCents ?? 0)}
-          </span>
-          <span className="kpi-card__hint">
-            {receivablesData?.summary.settledCount ?? 0} título(s) liquidado(s)
-          </span>
-        </div>
       </section>
 
-      {inc001 && (
+      {inc001 && inc001.order && (
         <section className="card">
           <div className="card__header">
             <div>
-              <div className="muted small">CHAMADO DE SUPORTE EM DESTAQUE • {inc001.code}</div>
+              <div className="muted small">CHAMADO EM DESTAQUE • {inc001.code}</div>
               <h2 className="card__title">{inc001.title}</h2>
             </div>
             <div className="btn-row">
+              <StatusBadge status={inc001.priority} />
               <StatusBadge status={inc001.status} />
-              {inc001.status !== 'RESOLVED' && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => handleResolveTicket(inc001.id)}
-                >
-                  Marcar INC-001 como Resolvido
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onNavigate('servicedesk', inc001.code)}
+              >
+                Abrir {inc001.code} no Service Desk
+              </button>
             </div>
           </div>
 
-          <p>
+          <p className="small">
             <strong>Solicitante:</strong> {inc001.requester.name} ({inc001.requester.department}) •{' '}
             <strong>Aberto em:</strong> {formatDateTime(inc001.createdAt)}
           </p>
-          <p>{inc001.description}</p>
-          <div className="alert alert--warn" style={{ marginBottom: 16 }}>
-            <strong>Diagnóstico Funcional (Análogo a Alçada SAP SD):</strong> {inc001.diagnosis}
-          </div>
+          <p className="small">{inc001.description}</p>
 
           <div className="grid-2 comparison-grid" style={{ marginBottom: 16 }}>
             <div className="card comparison-card" style={{ background: '#fcfdff' }}>
               <div className="card__header comparison-card__header">
-                <strong className="comparison-card__title">Pedido {inc001.order.code} (Caso do INC-001)</strong>
+                <strong className="comparison-card__title">Pedido {inc001.order.code}</strong>
                 <StatusBadge status={inc001.order.status} />
               </div>
               <dl className="metric-list">
@@ -138,7 +123,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   <dt>Liberação</dt>
                   <dd>
                     {inc001.order.status === 'PENDING_APPROVAL'
-                      ? 'Exige aprovação gerencial'
+                      ? 'Aguardando aprovação'
                       : inc001.order.approvedBy
                         ? `Aprovado por ${inc001.order.approvedBy.name}`
                         : 'Aprovado'}
@@ -149,9 +134,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <button
                   type="button"
                   className="btn btn--primary"
-                  onClick={() => onNavigate('orders', inc001.order.code)}
+                  onClick={() => onNavigate('orders', inc001.order!.code)}
                 >
-                  Abrir {inc001.order.code} e Testar Aprovação / SoD
+                  Abrir Pedido {inc001.order.code}
                 </button>
               </div>
             </div>
@@ -159,7 +144,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             {comparison && (
               <div className="card comparison-card" style={{ background: '#f7fcf9' }}>
                 <div className="card__header comparison-card__header">
-                  <strong className="comparison-card__title">Pedido {comparison.code} (Fronteira Exata)</strong>
+                  <strong className="comparison-card__title">Pedido {comparison.code}</strong>
                   <StatusBadge status={comparison.status} />
                 </div>
                 <dl className="metric-list">
@@ -183,7 +168,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   </div>
                   <div className="metric-list__row">
                     <dt>Liberação</dt>
-                    <dd>Aprovado automaticamente (≤ 1000 bps)</dd>
+                    <dd>Aprovação automática</dd>
                   </div>
                 </dl>
                 <div className="comparison-card__footer">
@@ -192,7 +177,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     className="btn"
                     onClick={() => onNavigate('orders', comparison.code)}
                   >
-                    Abrir {comparison.code} (Pronto para NF-e)
+                    Abrir Pedido {comparison.code}
                   </button>
                 </div>
               </div>
@@ -213,30 +198,58 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       <section className="card">
         <div className="card__header">
-          <h3 className="card__title">Roteiro Didático Sugerido (Ponta a Ponta)</h3>
+          <div>
+            <h3 className="card__title">Fila Recente da Central Service Desk</h3>
+            <span className="muted small">
+              Selecione um chamado para investigar anexos, histórico e documentos relacionados.
+            </span>
+          </div>
+          <button type="button" className="btn btn--primary" onClick={() => onNavigate('servicedesk')}>
+            Ver Todos os Chamados ({tickets.length})
+          </button>
         </div>
-        <ol className="small" style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 8 }}>
-          <li>
-            <strong>Segregação de Funções (SO-1042):</strong> Selecione <em>Mariana Souza (Vendedora)</em> no
-            topo, abra <strong>SO-1042</strong> em <strong>Pedidos &amp; Aprovações</strong> e clique em{' '}
-            <em>Aprovar como Mariana Souza</em> — o sistema bloqueia (403) e registra a tentativa no histórico.
-            Em seguida troque para <em>Carlos Mendes (Gerente Comercial)</em> e aprove.
-          </li>
-          <li>
-            <strong>Emissão &amp; Rejeição Fiscal Corrigível (SO-1044):</strong> Selecione{' '}
-            <em>Fernanda Lima (Analista Fiscal)</em>, acesse <strong>Nota Fiscal Simulada</strong>, abra{' '}
-            <strong>NFE-SIM-000102</strong> (rejeitada por NCM <code>00000000</code>), corrija o NCM para{' '}
-            <code>19059090</code>, clique em <em>1. Salvar Correção Fiscal</em> e depois em{' '}
-            <em>2. Reprocessar NF-e (Idempotente)</em>.
-          </li>
-          <li>
-            <strong>Idempotência &amp; Prevenção de Duplicidade (AR-000101):</strong> Na nota já autorizada,
-            clique em <em>Testar Reprocessamento Idempotente (Sem Duplicar)</em>. Em{' '}
-            <strong>Contas a Receber</strong>, teste <em>Simular Duplicidade (Nova Chave → 409)</em> e{' '}
-            <em>Reenviar com Mesma Chave (Idempotente)</em>, e realize a baixa do título vencido{' '}
-            <strong>AR-000101</strong> usando <em>Rafael Oliveira (Analista Financeiro)</em>.
-          </li>
-        </ol>
+
+        <div className="table-wrap">
+          <table className="data-table data-table--compact">
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Título</th>
+                <th>Categoria</th>
+                <th>Prioridade</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tickets.slice(0, 8).map((t) => (
+                <tr
+                  key={t.id}
+                  tabIndex={0}
+                  className="row-clickable"
+                  onClick={() => onNavigate('servicedesk', t.code)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onNavigate('servicedesk', t.code);
+                    }
+                  }}
+                >
+                  <td className="cell-nowrap">
+                    <strong>{t.code}</strong>
+                  </td>
+                  <td>{t.title}</td>
+                  <td className="small cell-nowrap">{t.category}</td>
+                  <td className="cell-nowrap">
+                    <StatusBadge status={t.priority} />
+                  </td>
+                  <td className="cell-nowrap">
+                    <StatusBadge status={t.status} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     </>
   );

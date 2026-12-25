@@ -25,6 +25,8 @@ services:
       DATABASE_URL: postgresql://smartorder:${POSTGRES_PASSWORD:?Set a random hex password}@postgres:5432/smartorder_erp?schema=public
       BACKEND_PORT: "3001"
       CORS_ORIGIN: ${FRONTEND_ORIGIN:?Set frontend HTTPS origin without trailing slash}
+      SMARTORDER_LOCAL_LAB: "false"
+      SMARTORDER_SHARED_ENV: "true"
     expose: ["3001"]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

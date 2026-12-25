@@ -34,7 +34,15 @@ enum ReceivableStatus {
 enum TicketStatus {
   OPEN
   IN_ANALYSIS
+  WAITING_USER
   RESOLVED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
 }
 
 model User {
@@ -49,6 +57,9 @@ model User {
   approvedOrders      SalesOrder[]       @relation("OrderApprover")
   orderHistoryEvents  OrderHistory[]     @relation("HistoryActor")
   requestedTickets    SupportTicket[]    @relation("TicketRequester")
+  assignedTickets     SupportTicket[]    @relation("TicketAssignee")
+  ticketComments      TicketComment[]    @relation("TicketCommentAuthor")
+  ticketHistoryEvents TicketHistory[]    @relation("TicketHistoryActor")
   issuedInvoices      SimulatedInvoice[] @relation("InvoiceIssuer")
   invoiceAttempts     InvoiceAttempt[]   @relation("InvoiceAttemptActor")
   settledReceivables  Receivable[]       @relation("ReceivableSettler")
@@ -130,19 +141,76 @@ model OrderHistory {
 }
 
 model SupportTicket {
-  id          String       @id @default(cuid())
-  code        String       @unique
-  title       String
-  description String
-  diagnosis   String
-  status      TicketStatus @default(OPEN)
-  requesterId String
-  orderId     String
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id                String             @id @default(cuid())
+  code              String             @unique
+  title             String
+  description       String
+  diagnosis         String             @default("")
+  priority          TicketPriority     @default(MEDIUM)
+  category          String             @default("COMERCIAL")
+  status            TicketStatus       @default(OPEN)
+  requesterId       String
+  assigneeId        String?
+  orderId           String?
+  relatedEntityType String?
+  relatedEntityCode String?
+  labScenarioCode   String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
-  requester   User         @relation("TicketRequester", fields: [requesterId], references: [id])
-  order       SalesOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  requester         User               @relation("TicketRequester", fields: [requesterId], references: [id])
+  assignee          User?              @relation("TicketAssignee", fields: [assigneeId], references: [id])
+  order             SalesOrder?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  attachments       TicketAttachment[]
+  comments          TicketComment[]
+  history           TicketHistory[]
+
+  @@index([status, priority])
+}
+
+model TicketAttachment {
+  id               String        @id @default(cuid())
+  ticketId         String
+  fileName         String
+  mimeType         String
+  sizeBytes        Int
+  summary          String
+  fictionalContent String
+  createdAt        DateTime      @default(now())
+
+  ticket           SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+}
+
+model TicketComment {
+  id           String        @id @default(cuid())
+  ticketId     String
+  authorId     String
+  body         String
+  internalOnly Boolean       @default(false)
+  createdAt    DateTime      @default(now())
+
+  ticket       SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author       User          @relation("TicketCommentAuthor", fields: [authorId], references: [id])
+
+  @@index([ticketId, createdAt])
+}
+
+model TicketHistory {
+  id         String        @id @default(cuid())
+  ticketId   String
+  actorId    String?
+  eventType  String
+  fromStatus String?
+  toStatus   String?
+  notes      String
+  createdAt  DateTime      @default(now())
+
+  ticket     SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  actor      User?         @relation("TicketHistoryActor", fields: [actorId], references: [id])
+
+  @@index([ticketId, createdAt])
 }
 
 model SimulatedInvoice {

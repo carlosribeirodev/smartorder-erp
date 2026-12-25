@@ -13,9 +13,15 @@ const LABELS: Record<string, { text: string; tone: string }> = {
   OPEN: { text: 'Em Aberto', tone: 'info' },
   OVERDUE: { text: 'Vencido', tone: 'danger' },
   SETTLED: { text: 'Baixado', tone: 'success' },
+  PAID: { text: 'Pago', tone: 'success' },
   CANCELED: { text: 'Cancelado', tone: 'neutral' },
   IN_ANALYSIS: { text: 'Em Análise', tone: 'warn' },
+  WAITING_USER: { text: 'Aguardando Usuário', tone: 'info' },
   RESOLVED: { text: 'Resolvido', tone: 'success' },
+  LOW: { text: 'Baixa', tone: 'neutral' },
+  MEDIUM: { text: 'Média', tone: 'info' },
+  HIGH: { text: 'Alta', tone: 'warn' },
+  CRITICAL: { text: 'Crítica', tone: 'danger' },
 };
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, isOverdue }) => {

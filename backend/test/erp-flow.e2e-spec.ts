@@ -34,13 +34,28 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     await app.close();
   });
 
-  it('expõe o chamado INC-001 comparando SO-1042 (1001 bps, R$ 899,90, pendente) e SO-1043 (1000 bps, R$ 900,00, aprovado)', async () => {
+  it('expõe os 8 chamados da Central Service Desk (INC-001..INC-008) preservando SO-1042 e SO-1043 sem spoilers', async () => {
     const res = await request(app.getHttpServer()).get('/api/incidents').expect(200);
 
-    expect(res.body.tickets).toHaveLength(1);
-    const inc = res.body.tickets[0];
-    expect(inc.code).toBe('INC-001');
+    expect(res.body.tickets).toHaveLength(8);
+    const codes = res.body.tickets.map((t: any) => t.code);
+    expect(codes).toEqual([
+      'INC-001',
+      'INC-002',
+      'INC-003',
+      'INC-004',
+      'INC-005',
+      'INC-006',
+      'INC-007',
+      'INC-008',
+    ]);
+
+    const inc = res.body.tickets.find((t: any) => t.code === 'INC-001');
     expect(inc.requester.name).toBe('Mariana Souza');
+    expect(inc.diagnosis).toBe('');
+    expect(inc.attachments.length).toBeGreaterThanOrEqual(1);
+    expect(inc.comments.length).toBeGreaterThanOrEqual(1);
+    expect(inc.history.length).toBeGreaterThanOrEqual(1);
     expect(inc.order.code).toBe('SO-1042');
     expect(inc.order.subtotalCents).toBe(100000);
     expect(inc.order.discountBps).toBe(1001);
@@ -51,6 +66,28 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     expect(res.body.comparisonOrder.discountBps).toBe(1000);
     expect(res.body.comparisonOrder.totalCents).toBe(90000);
     expect(res.body.comparisonOrder.status).toBe('APPROVED');
+
+    // Registra comentário e atualização de status no INC-001 e verifica histórico
+    const commented = await request(app.getHttpServer())
+      .post('/api/incidents/INC-001/comments')
+      .send({
+        authorId: 'user-carlos',
+        body: 'Iniciando investigação do pedido SO-1042.',
+      })
+      .expect(201);
+    expect(commented.body.comments.length).toBeGreaterThanOrEqual(2);
+    expect(commented.body.history.some((h: any) => h.eventType === 'COMMENT_ADDED')).toBe(true);
+
+    const updated = await request(app.getHttpServer())
+      .patch('/api/incidents/INC-001/status')
+      .send({
+        status: 'IN_ANALYSIS',
+        actorId: 'user-carlos',
+        diagnosis: 'Verificando política de desconto aplicada ao pedido.',
+      })
+      .expect(200);
+    expect(updated.body.status).toBe('IN_ANALYSIS');
+    expect(updated.body.history.some((h: any) => h.eventType === 'STATUS_UPDATED')).toBe(true);
   });
 
   it('aplica regra de fronteira na criação de pedidos (1000 bps aprovado vs 1001 bps pendente)', async () => {

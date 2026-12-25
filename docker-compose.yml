@@ -30,6 +30,8 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-smartorder}:${POSTGRES_PASSWORD:-smartorder_dev_password}@postgres:5432/${POSTGRES_DB:-smartorder_erp}?schema=public
       BACKEND_PORT: 3001
       CORS_ORIGIN: http://localhost:${FRONTEND_PORT:-5173},http://127.0.0.1:${FRONTEND_PORT:-5173}
+      SMARTORDER_LOCAL_LAB: "true"
+      SMARTORDER_SHARED_ENV: "false"
     ports:
       - "${BACKEND_PORT:-3001}:3001"
 

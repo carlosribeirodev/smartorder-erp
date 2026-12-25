@@ -2,7 +2,8 @@ export type UserRole = 'SALES_REP' | 'SALES_MANAGER' | 'FISCAL_ANALYST' | 'FINAN
 export type OrderStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
 export type InvoiceStatus = 'REJECTED' | 'AUTHORIZED';
 export type ReceivableStatus = 'OPEN' | 'SETTLED' | 'CANCELED';
-export type TicketStatus = 'OPEN' | 'IN_ANALYSIS' | 'RESOLVED';
+export type TicketStatus = 'OPEN' | 'IN_ANALYSIS' | 'WAITING_USER' | 'RESOLVED';
+export type TicketPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 
 export interface User {
   id: string;
@@ -103,16 +104,54 @@ export interface Receivable {
   history?: OrderHistoryEvent[];
 }
 
+export interface TicketAttachment {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  summary: string;
+  fictionalContent: string;
+  createdAt: string;
+}
+
+export interface TicketComment {
+  id: string;
+  body: string;
+  internalOnly: boolean;
+  createdAt: string;
+  author: User;
+}
+
+export interface TicketHistoryEvent {
+  id: string;
+  eventType: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  notes: string;
+  createdAt: string;
+  actor: User | null;
+}
+
 export interface SupportTicket {
   id: string;
   code: string;
   title: string;
   description: string;
   diagnosis: string;
+  priority: TicketPriority;
+  category: string;
   status: TicketStatus;
+  relatedEntityType?: string | null;
+  relatedEntityCode?: string | null;
+  labScenarioCode?: string | null;
   createdAt: string;
+  updatedAt?: string;
   requester: User;
-  order: SalesOrder;
+  assignee?: User | null;
+  order: SalesOrder | null;
+  attachments?: TicketAttachment[];
+  comments?: TicketComment[];
+  history?: TicketHistoryEvent[];
 }
 
 export interface SalesOrder {
@@ -157,6 +196,14 @@ export interface ReceivablesResponse {
 }
 
 export interface IncidentsResponse {
+  summary?: {
+    total: number;
+    open: number;
+    inAnalysis: number;
+    waitingUser: number;
+    resolved: number;
+    critical: number;
+  };
   tickets: SupportTicket[];
   comparisonOrder: SalesOrder | null;
 }

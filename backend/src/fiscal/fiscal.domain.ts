@@ -35,7 +35,7 @@ export function validateFiscalPayload(input: FiscalValidationInput): FiscalValid
     return {
       valid: false,
       rejectionCode: 'SEFAZ-SIM-778',
-      rejectionReason: `NCM inválido ("${ncm}"). Informe um NCM numérico de 8 dígitos diferente de zeros (ex.: 22021000 ou 19059090).`,
+      rejectionReason: `NCM inválido ("${ncm}"). Informe um código NCM numérico de 8 dígitos válido.`,
     };
   }
 

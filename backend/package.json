@@ -12,6 +12,9 @@
     "prisma:validate": "prisma validate",
     "prisma:migrate": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",
+    "lab:reset": "tsx scripts/lab-manage.ts reset",
+    "lab:001": "tsx scripts/lab-manage.ts 001",
+    "lab:002": "tsx scripts/lab-manage.ts 002",
     "test": "jest",
     "test:cov": "jest --coverage"
   },

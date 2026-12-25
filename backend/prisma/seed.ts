@@ -3,9 +3,9 @@ import {
   OrderStatus,
   PrismaClient,
   ReceivableStatus,
-  TicketStatus,
   UserRole,
 } from '@prisma/client';
+import { ensureServiceDeskTickets } from './seed-service-desk';
 
 const prisma = new PrismaClient();
 
@@ -102,10 +102,12 @@ async function main() {
     });
   }
 
-  // Se os pedidos didáticos já existirem, mantém o estado atual sem sobrescrever ações do usuário
+  // Se os pedidos didáticos já existirem, mantém o estado atual sem sobrescrever ações do usuário,
+  // garantindo apenas os chamados da Central Service Desk (INC-001..INC-008) de forma aditiva.
   const existingSo1042 = await prisma.salesOrder.findUnique({ where: { code: 'SO-1042' } });
   if (existingSo1042) {
-    console.log('Seed já aplicado anteriormente (SO-1042 encontrado). Nenhuma alteração destrutiva executada.');
+    await ensureServiceDeskTickets(prisma);
+    console.log('Seed já aplicado anteriormente (SO-1042 encontrado). Dados existentes preservados e Service Desk sincronizado.');
     return;
   }
 
@@ -241,9 +243,9 @@ async function main() {
       customerId: 'cust-vale-verde',
       amountCents: 165600,
       issueDate: daysAgo(19),
-      dueDate: daysAgo(4), // Título propositalmente vencido para demonstrar gestão de vencimentos e baixa
+      dueDate: daysAgo(4),
       status: ReceivableStatus.OPEN,
-      notes: 'Título gerado na autorização simulada da NFE-SIM-000101 (pronto para demonstração de vencimento, baixa e prevenção de duplicidade).',
+      notes: 'Título gerado na autorização simulada da NFE-SIM-000101.',
       createdAt: daysAgo(19),
     },
   });
@@ -297,13 +299,12 @@ async function main() {
             fromStatus: null,
             toStatus: OrderStatus.PENDING_APPROVAL,
             notes:
-              'Pedido SO-1042 criado por Mariana Souza com subtotal R$ 1.000,00 e desconto de 1001 pontos-base (10,01%, total R$ 899,90). Bloqueado para aprovação gerencial por exceder o limite automático de 1000 pontos-base (10,00%).',
+              'Pedido SO-1042 criado por Mariana Souza com subtotal R$ 1.000,00, desconto de 1001 pontos-base (10,01%) e total R$ 899,90. Encaminhado para aprovação gerencial.',
             metadata: {
               subtotalCents: 100000,
               discountBps: 1001,
               discountAmountCents: 10010,
               totalCents: 89990,
-              thresholdBps: 1000,
               autoApproved: false,
             },
             createdAt: daysAgo(2),
@@ -328,8 +329,7 @@ async function main() {
       status: OrderStatus.APPROVED,
       approvalRequired: false,
       approvedAt: daysAgo(2),
-      decisionNotes:
-        'Aprovação automática: desconto de 1000 pontos-base (10,00%) está no limite exato da alçada comercial.',
+      decisionNotes: 'Aprovação automática registrada no processamento do pedido.',
       defaultCfop: '5102',
       defaultNcm: '22021000',
       defaultTaxRateBps: 1800,
@@ -365,13 +365,12 @@ async function main() {
             fromStatus: null,
             toStatus: OrderStatus.APPROVED,
             notes:
-              'Pedido SO-1043 criado por Mariana Souza com subtotal R$ 1.000,00 e desconto de 1000 pontos-base (10,00%, total R$ 900,00). Aprovado automaticamente no limite exato da alçada (<= 1000 bps).',
+              'Pedido SO-1043 criado por Mariana Souza com subtotal R$ 1.000,00, desconto de 1000 pontos-base (10,00%) e total R$ 900,00. Liberado automaticamente.',
             metadata: {
               subtotalCents: 100000,
               discountBps: 1000,
               discountAmountCents: 10000,
               totalCents: 90000,
-              thresholdBps: 1000,
               autoApproved: true,
             },
             createdAt: daysAgo(2),
@@ -397,7 +396,7 @@ async function main() {
       approvedAt: daysAgo(1),
       decisionNotes: 'Aprovação automática: desconto de 500 bps dentro da alçada comercial.',
       defaultCfop: '6102',
-      defaultNcm: '00000000', // NCM propositalmente inválido para demonstrar rejeição fiscal corrigível
+      defaultNcm: '00000000',
       defaultTaxRateBps: 1200,
       paymentTermDays: 28,
       createdAt: daysAgo(1),
@@ -431,7 +430,7 @@ async function main() {
             fromStatus: OrderStatus.APPROVED,
             toStatus: OrderStatus.APPROVED,
             notes:
-              'Emissão simulada NFE-SIM-000102 rejeitada (SEFAZ-SIM-778): NCM "00000000" é inválido. Corrija o NCM (ex: 19059090) e reprocesse de forma idempotente.',
+              'Emissão simulada NFE-SIM-000102 rejeitada (SEFAZ-SIM-778): NCM "00000000" inválido.',
             metadata: {
               invoiceNumber: 'NFE-SIM-000102',
               rejectionCode: 'SEFAZ-SIM-778',
@@ -461,7 +460,7 @@ async function main() {
       totalCents: 237500,
       rejectionCode: 'SEFAZ-SIM-778',
       rejectionReason:
-        'NCM inválido ("00000000"). Informe um NCM numérico de 8 dígitos diferente de zeros e reprocesse.',
+        'NCM inválido ("00000000"). Informe um código NCM numérico de 8 dígitos válido.',
       attemptCount: 1,
       issuedById: 'user-fernanda',
       createdAt: daysAgo(1),
@@ -473,7 +472,7 @@ async function main() {
             status: InvoiceStatus.REJECTED,
             rejectionCode: 'SEFAZ-SIM-778',
             rejectionReason:
-              'NCM inválido ("00000000"). Informe um NCM numérico de 8 dígitos diferente de zeros e reprocesse.',
+              'NCM inválido ("00000000"). Informe um código NCM numérico de 8 dígitos válido.',
             actorId: 'user-fernanda',
             payloadSnapshot: {
               cfop: '6102',
@@ -489,27 +488,13 @@ async function main() {
     },
   });
 
-  // 7. Chamado INC-001 aberto por Mariana Souza referente ao SO-1042
-  await prisma.supportTicket.create({
-    data: {
-      id: 'ticket-inc-001',
-      code: 'INC-001',
-      title: 'Pedido SO-1042 retido para aprovação enquanto SO-1043 foi aprovado automaticamente',
-      description:
-        'Mariana Souza abriu chamado reportando que o pedido SO-1042 (subtotal R$ 1.000,00, desconto 1001 pontos-base = 10,01%, total R$ 899,90) ficou pendente de aprovação, enquanto o pedido SO-1043 (subtotal R$ 1.000,00, desconto 1000 pontos-base = 10,00%, total R$ 900,00) foi aprovado automaticamente.',
-      diagnosis:
-        'Comportamento esperado pela política comercial (alçada análoga a Workflow de Liberação no SAP SD): descontos até 1000 pontos-base (10,00%) recebem aprovação automática; a partir de 1001 pontos-base (10,01%), o pedido exige aprovação formal por um gerente comercial diferente do vendedor (Segregação de Funções / SoD).',
-      status: TicketStatus.OPEN,
-      requesterId: 'user-mariana',
-      orderId: 'order-so-1042',
-      createdAt: daysAgo(1),
-    },
-  });
+  // 7. Central Service Desk (INC-001..INC-008)
+  await ensureServiceDeskTickets(prisma, now);
 
   // Referência de data futura evitada como unused
   void daysFromNow;
 
-  console.log('Seed da SmartDistribuidora concluído com sucesso: usuários, clientes, INC-001, SO-1041..SO-1044.');
+  console.log('Seed da SmartDistribuidora concluído com sucesso: usuários, clientes, SO-1041..SO-1044 e INC-001..INC-008.');
 }
 
 main()

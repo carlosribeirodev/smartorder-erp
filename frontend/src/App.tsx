@@ -6,6 +6,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { FinancePage } from './pages/FinancePage';
 import { FiscalPage } from './pages/FiscalPage';
 import { OrdersPage } from './pages/OrdersPage';
+import { ServiceDeskPage } from './pages/ServiceDeskPage';
 import type {
   Customer,
   IncidentsResponse,
@@ -91,6 +92,18 @@ export const App: React.FC = () => {
           orders={orders}
           invoicesData={invoicesData}
           receivablesData={receivablesData}
+          onNavigate={handleNavigate}
+          onRefreshAll={refreshAll}
+        />
+      )}
+
+      {activeTab === 'servicedesk' && (
+        <ServiceDeskPage
+          incidentsData={incidentsData}
+          orders={orders}
+          users={users}
+          currentUser={currentUser}
+          focusCode={focusCode}
           onNavigate={handleNavigate}
           onRefreshAll={refreshAll}
         />

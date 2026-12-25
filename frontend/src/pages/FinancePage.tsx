@@ -261,10 +261,10 @@ export const FinancePage: React.FC<FinancePageProps> = ({
               </p>
 
               <div className="card" style={{ marginBottom: 14 }}>
-                <h4 style={{ margin: '0 0 8px' }}>Prevenção de Duplicidade (Demo)</h4>
+                <h4 style={{ margin: '0 0 8px' }}>Integração / Geração de Título</h4>
                 <p className="muted small" style={{ marginTop: 0 }}>
-                  Teste o bloqueio de lançamento duplicado para a mesma NF-e/Pedido (409) ou o retorno
-                  idempotente usando a mesma chave.
+                  Dispare uma nova solicitação de geração a partir da NF-e vinculada para verificar o
+                  comportamento de chave nova ou chave repetida.
                 </p>
                 <div className="btn-row">
                   <button
@@ -273,7 +273,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                     disabled={busy}
                     onClick={() => handleTestDuplicate('NEW_KEY')}
                   >
-                    Simular Duplicidade (Nova Chave → 409)
+                    Reenviar Geração (Nova Chave)
                   </button>
                   <button
                     type="button"
@@ -281,7 +281,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                     disabled={busy}
                     onClick={() => handleTestDuplicate('SAME_KEY')}
                   >
-                    Reenviar com Mesma Chave (Idempotente)
+                    Reenviar com Mesma Chave
                   </button>
                 </div>
               </div>
@@ -332,7 +332,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                 </form>
               ) : (
                 <div className="alert alert--success" style={{ marginBottom: 14 }}>
-                  Título liquidado. Novas tentativas de baixa são automaticamente bloqueadas (409 Conflict).
+                  Título liquidado.
                 </div>
               )}
 

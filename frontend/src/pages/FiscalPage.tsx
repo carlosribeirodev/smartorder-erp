@@ -284,12 +284,12 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
                     <div className="field">
                       <label htmlFor="fix-cfop">CFOP</label>
                       <input id="fix-cfop" value={cfop} onChange={(e) => setCfop(e.target.value)} />
-                      <span className="field__hint">Aceitos: 5102, 6102, 5405, 6404</span>
+                      <span className="field__hint">Código fiscal de operação (4 dígitos)</span>
                     </div>
                     <div className="field">
                       <label htmlFor="fix-ncm">NCM</label>
                       <input id="fix-ncm" value={ncm} onChange={(e) => setNcm(e.target.value)} />
-                      <span className="field__hint">8 dígitos numéricos (ex.: 19059090)</span>
+                      <span className="field__hint">Nomenclatura comum (8 dígitos numéricos)</span>
                     </div>
                     <div className="field">
                       <label htmlFor="fix-cnpj">CNPJ Destinatário</label>
@@ -307,12 +307,12 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
                         value={customerIe}
                         onChange={(e) => setCustomerIe(e.target.value)}
                       />
-                      <span className="field__hint">8+ dígitos ou ISENTO</span>
+                      <span className="field__hint">Inscrição estadual ou ISENTO</span>
                     </div>
                   </div>
                   <div className="btn-row">
                     <button type="submit" className="btn" disabled={busy}>
-                      1. Salvar Correção Fiscal
+                      1. Salvar Dados Fiscais
                     </button>
                     <button
                       type="button"
@@ -320,11 +320,11 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
                       disabled={busy}
                       onClick={handleReprocess}
                     >
-                      2. Reprocessar NF-e (Idempotente)
+                      2. Reprocessar NF-e
                     </button>
                   </div>
                   <p className="muted small" style={{ marginTop: 8, marginBottom: 0 }}>
-                    Operação fiscal recomendada com o perfil <strong>Fernanda Lima (Analista Fiscal)</strong>.
+                    Operação executada pelo perfil <strong>Analista Fiscal</strong> (Fernanda Lima).
                   </p>
                 </form>
               ) : (
@@ -335,7 +335,7 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
                     disabled={busy}
                     onClick={handleReprocess}
                   >
-                    Testar Reprocessamento Idempotente (Sem Duplicar)
+                    Reprocessar NF-e
                   </button>
                   {selectedInvoice.receivable && (
                     <button

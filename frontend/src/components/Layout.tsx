@@ -13,10 +13,11 @@ interface LayoutProps {
 }
 
 const NAV_ITEMS: { id: NavTab; label: string; subtitle: string }[] = [
-  { id: 'dashboard', label: 'Visão Geral & INC-001', subtitle: 'Chamado e comparativo' },
-  { id: 'orders', label: 'Pedidos & Aprovações', subtitle: 'Alçada comercial e SoD' },
-  { id: 'fiscal', label: 'Nota Fiscal Simulada', subtitle: 'Rejeição e idempotência' },
-  { id: 'finance', label: 'Contas a Receber', subtitle: 'Vencimento, baixa e duplicidade' },
+  { id: 'dashboard', label: 'Visão Geral', subtitle: 'Painel operacional' },
+  { id: 'servicedesk', label: 'Central Service Desk', subtitle: 'Chamados INC-001..008' },
+  { id: 'orders', label: 'Pedidos & Aprovações', subtitle: 'Pedidos de venda e alçada' },
+  { id: 'fiscal', label: 'Nota Fiscal Simulada', subtitle: 'Emissão e reprocessamento' },
+  { id: 'finance', label: 'Contas a Receber', subtitle: 'Vencimento e liquidação' },
 ];
 
 export const Layout: React.FC<LayoutProps> = ({

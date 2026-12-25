@@ -1,24 +1,43 @@
-import { Body, Controller, Get, Param, Patch } from '@nestjs/common';
-import { TicketStatus } from '@prisma/client';
-import { IsEnum } from 'class-validator';
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { TicketPriority, TicketStatus } from '@prisma/client';
+import {
+  AddIncidentCommentDto,
+  CreateIncidentDto,
+  UpdateIncidentStatusDto,
+} from './dto/incidents.dto';
 import { IncidentsService } from './incidents.service';
-
-class UpdateIncidentStatusDto {
-  @IsEnum(TicketStatus)
-  status: TicketStatus;
-}
 
 @Controller('incidents')
 export class IncidentsController {
   constructor(private readonly incidentsService: IncidentsService) {}
 
   @Get()
-  listIncidents() {
-    return this.incidentsService.listIncidents();
+  listIncidents(
+    @Query('status') status?: TicketStatus,
+    @Query('priority') priority?: TicketPriority,
+    @Query('category') category?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.incidentsService.listIncidents({ status, priority, category, search });
   }
 
-  @Patch(':id/status')
-  updateStatus(@Param('id') id: string, @Body() dto: UpdateIncidentStatusDto) {
-    return this.incidentsService.updateStatus(id, dto.status);
+  @Get(':idOrCode')
+  getIncident(@Param('idOrCode') idOrCode: string) {
+    return this.incidentsService.getIncident(idOrCode);
+  }
+
+  @Post()
+  createIncident(@Body() dto: CreateIncidentDto) {
+    return this.incidentsService.createIncident(dto);
+  }
+
+  @Patch(':idOrCode/status')
+  updateStatus(@Param('idOrCode') idOrCode: string, @Body() dto: UpdateIncidentStatusDto) {
+    return this.incidentsService.updateStatus(idOrCode, dto);
+  }
+
+  @Post(':idOrCode/comments')
+  addComment(@Param('idOrCode') idOrCode: string, @Body() dto: AddIncidentCommentDto) {
+    return this.incidentsService.addComment(idOrCode, dto);
   }
 }

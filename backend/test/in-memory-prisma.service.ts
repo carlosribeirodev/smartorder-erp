@@ -2,6 +2,7 @@ import {
   InvoiceStatus,
   OrderStatus,
   ReceivableStatus,
+  TicketPriority,
   TicketStatus,
   UserRole,
 } from '@prisma/client';
@@ -23,6 +24,9 @@ export class InMemoryPrismaService {
   salesOrderItems: any[] = [];
   orderHistories: any[] = [];
   supportTickets: any[] = [];
+  ticketAttachments: any[] = [];
+  ticketComments: any[] = [];
+  ticketHistories: any[] = [];
   simulatedInvoices: any[] = [];
   invoiceAttempts: any[] = [];
   receivables: any[] = [];
@@ -327,16 +331,183 @@ export class InMemoryPrismaService {
       {
         id: 'ticket-inc-001',
         code: 'INC-001',
-        title: 'Pedido SO-1042 retido para aprovação enquanto SO-1043 foi aprovado automaticamente',
-        description: 'Chamado aberto por Mariana Souza sobre SO-1042 (1001 bps, R$ 899,90).',
-        diagnosis: 'Desconto > 1000 bps exige aprovação por gerente distinto do vendedor.',
+        title: 'Pedido SO-1042 retido para aprovação enquanto SO-1043 foi liberado',
+        description: 'Chamado aberto por Mariana Souza sobre SO-1042 (1001 bps, R$ 899,90) vs SO-1043.',
+        diagnosis: '',
+        priority: TicketPriority.HIGH,
+        category: 'COMERCIAL',
         status: TicketStatus.OPEN,
         requesterId: 'user-mariana',
+        assigneeId: null,
         orderId: 'order-so-1042',
+        relatedEntityType: 'SALES_ORDER',
+        relatedEntityCode: 'SO-1042',
+        labScenarioCode: 'A001',
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(1),
+      },
+      {
+        id: 'ticket-inc-002',
+        code: 'INC-002',
+        title: 'Nota fiscal simulada NFE-SIM-000102 rejeitada no pedido SO-1044',
+        description: 'Faturamento do SO-1044 retornou rejeição fiscal simulada.',
+        diagnosis: '',
+        priority: TicketPriority.HIGH,
+        category: 'FISCAL',
+        status: TicketStatus.OPEN,
+        requesterId: 'user-mariana',
+        assigneeId: 'user-fernanda',
+        orderId: 'order-so-1044',
+        relatedEntityType: 'INVOICE',
+        relatedEntityCode: 'NFE-SIM-000102',
+        labScenarioCode: 'A002',
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(1),
+      },
+      {
+        id: 'ticket-inc-003',
+        code: 'INC-003',
+        title: 'Suspeita de título duplicado para SO-1041 / NFE-SIM-000101',
+        description: 'Alerta de reenvio na integração fiscal para AR-000101.',
+        diagnosis: '',
+        priority: TicketPriority.MEDIUM,
+        category: 'FINANCEIRO',
+        status: TicketStatus.OPEN,
+        requesterId: 'user-rafael',
+        assigneeId: 'user-rafael',
+        orderId: 'order-so-1041',
+        relatedEntityType: 'RECEIVABLE',
+        relatedEntityCode: 'AR-000101',
+        labScenarioCode: 'A002',
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(1),
+      },
+      {
+        id: 'ticket-inc-004',
+        code: 'INC-004',
+        title: 'Divergência de saldo de estoque para SKU BEB-ISO-012',
+        description: 'Expedição reportou saldo insuficiente para novos pedidos.',
+        diagnosis: '',
+        priority: TicketPriority.HIGH,
+        category: 'ESTOQUE',
+        status: TicketStatus.OPEN,
+        requesterId: 'user-mariana',
+        assigneeId: null,
+        orderId: 'order-so-1041',
+        relatedEntityType: 'INVENTORY',
+        relatedEntityCode: 'BEB-ISO-012',
+        labScenarioCode: 'A003',
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(1),
+      },
+      {
+        id: 'ticket-inc-005',
+        code: 'INC-005',
+        title: 'Pedido aprovado SO-1043 sem faturamento',
+        description: 'Pedido SO-1043 está aprovado, mas sem NF-e simulada emitida.',
+        diagnosis: '',
+        priority: TicketPriority.MEDIUM,
+        category: 'FISCAL',
+        status: TicketStatus.OPEN,
+        requesterId: 'user-mariana',
+        assigneeId: 'user-fernanda',
+        orderId: 'order-so-1043',
+        relatedEntityType: 'SALES_ORDER',
+        relatedEntityCode: 'SO-1043',
+        labScenarioCode: 'A002',
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(1),
+      },
+      {
+        id: 'ticket-inc-006',
+        code: 'INC-006',
+        title: 'Título pago pelo cliente ainda em aberto (AR-000101)',
+        description: 'Cliente encaminhou comprovante PIX, mas AR-000101 segue em aberto.',
+        diagnosis: '',
+        priority: TicketPriority.CRITICAL,
+        category: 'FINANCEIRO',
+        status: TicketStatus.OPEN,
+        requesterId: 'user-rafael',
+        assigneeId: 'user-rafael',
+        orderId: 'order-so-1041',
+        relatedEntityType: 'RECEIVABLE',
+        relatedEntityCode: 'AR-000101',
+        labScenarioCode: 'A002',
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(1),
+      },
+      {
+        id: 'ticket-inc-007',
+        code: 'INC-007',
+        title: 'Falha de comunicação externa na fila simulada',
+        description: 'Mensagem externa na fila outbox retornou timeout simulado.',
+        diagnosis: '',
+        priority: TicketPriority.CRITICAL,
+        category: 'INTEGRACAO',
+        status: TicketStatus.OPEN,
+        requesterId: 'user-fernanda',
+        assigneeId: 'user-fernanda',
+        orderId: 'order-so-1044',
+        relatedEntityType: 'INTEGRATION',
+        relatedEntityCode: 'INT-EXT-007',
+        labScenarioCode: 'A003',
+        createdAt: daysAgo(1),
+        updatedAt: daysAgo(1),
+      },
+      {
+        id: 'ticket-inc-008',
+        code: 'INC-008',
+        title: 'Consulta lenta de pedidos reportada pela gerência',
+        description: 'Relato de latência elevada em listagem de pedidos durante exercício.',
+        diagnosis: '',
+        priority: TicketPriority.MEDIUM,
+        category: 'PERFORMANCE',
+        status: TicketStatus.OPEN,
+        requesterId: 'user-carlos',
+        assigneeId: 'user-carlos',
+        orderId: null,
+        relatedEntityType: 'PERFORMANCE',
+        relatedEntityCode: 'ORDERS_SEARCH',
+        labScenarioCode: 'A003',
         createdAt: daysAgo(1),
         updatedAt: daysAgo(1),
       },
     ];
+
+    this.ticketAttachments = [
+      {
+        id: 'att-inc-001-1',
+        ticketId: 'ticket-inc-001',
+        fileName: 'comparativo-so1042-so1043.txt',
+        mimeType: 'text/plain',
+        sizeBytes: 512,
+        summary: 'Resumo comercial de SO-1042 e SO-1043',
+        fictionalContent: 'SO-1042 (1001 bps) vs SO-1043 (1000 bps)',
+        createdAt: daysAgo(1),
+      },
+    ];
+
+    this.ticketComments = [
+      {
+        id: 'cmt-inc-001-1',
+        ticketId: 'ticket-inc-001',
+        authorId: 'user-mariana',
+        body: 'Cliente aguarda confirmação ainda hoje.',
+        internalOnly: false,
+        createdAt: daysAgo(1),
+      },
+    ];
+
+    this.ticketHistories = this.supportTickets.map((t) => ({
+      id: `th-${t.code}`,
+      ticketId: t.id,
+      actorId: t.requesterId,
+      eventType: 'TICKET_CREATED',
+      fromStatus: null,
+      toStatus: TicketStatus.OPEN,
+      notes: `Chamado ${t.code} registrado na Central Service Desk.`,
+      createdAt: t.createdAt,
+    }));
 
     this.simulatedInvoices = [
       {
@@ -663,23 +834,121 @@ export class InMemoryPrismaService {
     },
   };
 
+  private hydrateTicket(t: any, include?: any): any {
+    if (!t) return null;
+    const copy = { ...t };
+    if (!include) return copy;
+    if (include.requester) {
+      copy.requester = this.users.find((u) => u.id === t.requesterId) ?? null;
+    }
+    if (include.assignee) {
+      copy.assignee = this.users.find((u) => u.id === t.assigneeId) ?? null;
+    }
+    if (include.order) {
+      const order = t.orderId ? this.salesOrders.find((o) => o.id === t.orderId) ?? null : null;
+      copy.order = order
+        ? this.hydrateOrder(order, typeof include.order === 'object' ? include.order.include : undefined)
+        : null;
+    }
+    if (include.attachments) {
+      copy.attachments = this.ticketAttachments.filter((a) => a.ticketId === t.id);
+    }
+    if (include.comments) {
+      copy.comments = this.ticketComments
+        .filter((c) => c.ticketId === t.id)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .map((c) => ({
+          ...c,
+          author: this.users.find((u) => u.id === c.authorId) ?? null,
+        }));
+    }
+    if (include.history) {
+      copy.history = this.ticketHistories
+        .filter((h) => h.ticketId === t.id)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .map((h) => ({
+          ...h,
+          actor: this.users.find((u) => u.id === h.actorId) ?? null,
+        }));
+    }
+    return copy;
+  }
+
   supportTicket = {
-    findMany: async ({ include }: any = {}) =>
-      this.supportTickets.map((t) => ({
-        ...t,
-        requester: include?.requester ? this.users.find((u) => u.id === t.requesterId) ?? null : undefined,
-        order: include?.order
-          ? this.hydrateOrder(
-              this.salesOrders.find((o) => o.id === t.orderId),
-              typeof include.order === 'object' ? include.order.include : undefined,
-            )
-          : undefined,
-      })),
-    findUnique: async ({ where }: any) => this.supportTickets.find((t) => t.id === where.id) ?? null,
-    update: async ({ where, data }: any) => {
+    findMany: async ({ include, select }: any = {}) => {
+      const rows = [...this.supportTickets].sort((a, b) => a.code.localeCompare(b.code));
+      if (select?.code) return rows.map((t) => ({ code: t.code }));
+      return rows.map((t) => this.hydrateTicket(t, include));
+    },
+    findUnique: async ({ where, include }: any) => {
+      const found = this.supportTickets.find(
+        (t) => (where.id && t.id === where.id) || (where.code && t.code === where.code),
+      );
+      return this.hydrateTicket(found, include);
+    },
+    findFirst: async ({ where, include }: any) => {
+      const found = this.supportTickets.find((t) => {
+        if (where?.OR) {
+          return where.OR.some((cond: any) => (cond.id && t.id === cond.id) || (cond.code && t.code === cond.code));
+        }
+        return true;
+      });
+      return this.hydrateTicket(found, include);
+    },
+    create: async ({ data, include }: any) => {
+      const now = new Date();
+      const { history, attachments, comments, ...fields } = data;
+      const ticket = { id: nextId('ticket'), createdAt: now, updatedAt: now, ...fields };
+      this.supportTickets.push(ticket);
+      if (history?.create) {
+        const list = Array.isArray(history.create) ? history.create : [history.create];
+        for (const h of list) {
+          this.ticketHistories.push({ id: nextId('th'), ticketId: ticket.id, createdAt: now, ...h });
+        }
+      }
+      if (attachments?.create) {
+        const list = Array.isArray(attachments.create) ? attachments.create : [attachments.create];
+        for (const a of list) {
+          this.ticketAttachments.push({ id: nextId('tatt'), ticketId: ticket.id, createdAt: now, ...a });
+        }
+      }
+      if (comments?.create) {
+        const list = Array.isArray(comments.create) ? comments.create : [comments.create];
+        for (const c of list) {
+          this.ticketComments.push({ id: nextId('tcmt'), ticketId: ticket.id, createdAt: now, ...c });
+        }
+      }
+      return this.hydrateTicket(ticket, include);
+    },
+    update: async ({ where, data, include }: any) => {
       const ticket = this.supportTickets.find((t) => t.id === where.id);
-      Object.assign(ticket, data, { updatedAt: new Date() });
-      return ticket;
+      const { history, ...fields } = data;
+      Object.assign(ticket, fields, { updatedAt: new Date() });
+      if (history?.create) {
+        this.ticketHistories.push({
+          id: nextId('th'),
+          ticketId: ticket.id,
+          createdAt: new Date(),
+          ...history.create,
+        });
+      }
+      return this.hydrateTicket(ticket, include);
+    },
+  };
+
+  ticketComment = {
+    create: async ({ data }: any) => {
+      const row = { id: nextId('tcmt'), createdAt: new Date(), ...data };
+      this.ticketComments.push(row);
+      return row;
+    },
+  };
+
+  ticketHistory = {
+    create: async ({ data }: any) => {
+      const row = { id: nextId('th'), createdAt: new Date(), ...data };
+      this.ticketHistories.push(row);
+      return row;
     },
   };
 

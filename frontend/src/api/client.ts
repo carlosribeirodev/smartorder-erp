@@ -5,6 +5,8 @@ import type {
   Receivable,
   ReceivablesResponse,
   SalesOrder,
+  SupportTicket,
+  TicketPriority,
   TicketStatus,
   User,
 } from '../types/erp';
@@ -51,10 +53,43 @@ export const api = {
   listUsers: () => request<User[]>('/users'),
   listCustomers: () => request<Customer[]>('/customers'),
   listIncidents: () => request<IncidentsResponse>('/incidents'),
-  updateIncidentStatus: (id: string, status: TicketStatus) =>
-    request(`/incidents/${id}/status`, {
+  getIncident: (idOrCode: string) =>
+    request<SupportTicket>(`/incidents/${encodeURIComponent(idOrCode)}`),
+  createIncident: (body: {
+    title: string;
+    description: string;
+    priority?: TicketPriority;
+    category?: string;
+    requesterId: string;
+    orderId?: string;
+    relatedEntityType?: string;
+    relatedEntityCode?: string;
+  }) =>
+    request<SupportTicket>('/incidents', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateIncidentStatus: (
+    idOrCode: string,
+    body: {
+      status: TicketStatus;
+      actorId?: string;
+      assigneeId?: string;
+      diagnosis?: string;
+      notes?: string;
+    },
+  ) =>
+    request<SupportTicket>(`/incidents/${encodeURIComponent(idOrCode)}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(body),
+    }),
+  addIncidentComment: (
+    idOrCode: string,
+    body: { authorId: string; body: string; internalOnly?: boolean },
+  ) =>
+    request<SupportTicket>(`/incidents/${encodeURIComponent(idOrCode)}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(body),
     }),
 
   listOrders: (status?: string) =>
