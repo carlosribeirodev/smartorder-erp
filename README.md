@@ -117,6 +117,9 @@ npm --prefix frontend install
 # Executar todos os testes (Jest + Supertest no backend e Vitest no frontend)
 npm test
 
+# Executar suíte de integração contra PostgreSQL real isolado (usa TEST_DATABASE_URL ou postgres temporário local)
+npm run test:pg
+
 # Gerar builds de produção
 npm run build
 ```

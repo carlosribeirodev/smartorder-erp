@@ -17,6 +17,7 @@
     "lab:002": "node scripts/run-script.cjs lab-manage 002",
     "auth:set-password": "node scripts/run-script.cjs set-password",
     "test": "jest",
+    "test:pg": "node scripts/run-pg-tests.cjs",
     "test:cov": "jest --coverage"
   },
   "dependencies": {
