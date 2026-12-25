@@ -7,6 +7,7 @@ import { InvoiceStatus, OrderStatus } from '@prisma/client';
 import { ERP_RULES } from '../common/constants/erp-rules';
 import { calculateTaxCents } from '../common/utils/money';
 import { FinanceService } from '../finance/finance.service';
+import { InventoryService } from '../inventory/inventory.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   IssueInvoiceDto,
@@ -24,6 +25,7 @@ export class FiscalService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly financeService: FinanceService,
+    private readonly inventoryService: InventoryService,
   ) {}
 
   async listInvoices() {
@@ -90,6 +92,7 @@ export class FiscalService {
       },
       include: {
         customer: true,
+        items: true,
         invoice: {
           include: {
             receivable: true,
@@ -298,6 +301,12 @@ export class FiscalService {
       strictDuplicateReject: false,
     });
 
+    await this.inventoryService.commitOutboundForInvoice(
+      (order.items ?? []).map((i: any) => ({ sku: i.sku, quantity: i.quantity })),
+      number,
+      actor.id,
+    );
+
     return {
       simulationDisclaimer: ERP_RULES.FISCAL_SIMULATION_DISCLAIMER,
       idempotentReplay: false,
@@ -384,7 +393,11 @@ export class FiscalService {
         OR: [{ id: idOrNumber }, { number: idOrNumber }],
       },
       include: {
-        order: true,
+        order: {
+          include: {
+            items: true,
+          },
+        },
         receivable: true,
       },
     });
@@ -560,6 +573,12 @@ export class FiscalService {
       idempotencyKey: `receivable-${updated.id}`,
       strictDuplicateReject: false,
     });
+
+    await this.inventoryService.commitOutboundForInvoice(
+      ((invoice.order as any)?.items ?? []).map((i: any) => ({ sku: i.sku, quantity: i.quantity })),
+      invoice.number,
+      actor.id,
+    );
 
     return {
       simulationDisclaimer: ERP_RULES.FISCAL_SIMULATION_DISCLAIMER,

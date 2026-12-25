@@ -1,7 +1,14 @@
 import React from 'react';
 import { StatusBadge } from './StatusBadge';
 
-export type NavTab = 'dashboard' | 'servicedesk' | 'orders' | 'fiscal' | 'finance';
+export type NavTab =
+  | 'dashboard'
+  | 'servicedesk'
+  | 'orders'
+  | 'fiscal'
+  | 'finance'
+  | 'supply'
+  | 'purchasing';
 
 interface DocumentFlowProps {
   orderCode?: string | null;

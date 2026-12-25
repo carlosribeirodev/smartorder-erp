@@ -6,14 +6,21 @@ import { DashboardPage } from './pages/DashboardPage';
 import { FinancePage } from './pages/FinancePage';
 import { FiscalPage } from './pages/FiscalPage';
 import { LoginPage } from './pages/LoginPage';
+import { MasterInventoryPage } from './pages/MasterInventoryPage';
 import { OrdersPage } from './pages/OrdersPage';
+import { PurchasingPayablesPage } from './pages/PurchasingPayablesPage';
 import { ServiceDeskPage } from './pages/ServiceDeskPage';
 import type {
   Customer,
   IncidentsResponse,
+  InventoryOverviewResponse,
   InvoicesResponse,
+  PayablesResponse,
+  Product,
+  PurchaseOrder,
   ReceivablesResponse,
   SalesOrder,
+  Supplier,
   User,
 } from './types/erp';
 
@@ -26,6 +33,11 @@ export const App: React.FC = () => {
 
   const [users, setUsers] = useState<User[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [inventory, setInventory] = useState<InventoryOverviewResponse | null>(null);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
+  const [payablesData, setPayablesData] = useState<PayablesResponse | null>(null);
   const [incidentsData, setIncidentsData] = useState<IncidentsResponse | null>(null);
   const [orders, setOrders] = useState<SalesOrder[]>([]);
   const [invoicesData, setInvoicesData] = useState<InvoicesResponse | null>(null);
@@ -42,9 +54,14 @@ export const App: React.FC = () => {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [u, c, inc, ord, inv, rec] = await Promise.all([
+      const [u, c, prod, sup, invt, pos, ap, inc, ord, inv, rec] = await Promise.all([
         api.listUsers(),
         api.listCustomers(),
+        api.listProducts(),
+        api.listSuppliers(),
+        api.getInventory(),
+        api.listPurchaseOrders(),
+        api.listPayables(),
         api.listIncidents(),
         api.listOrders(),
         api.listInvoices(),
@@ -52,6 +69,11 @@ export const App: React.FC = () => {
       ]);
       setUsers(u);
       setCustomers(c);
+      setProducts(prod);
+      setSuppliers(sup);
+      setInventory(invt);
+      setPurchaseOrders(pos);
+      setPayablesData(ap);
       setIncidentsData(inc);
       setOrders(ord);
       setInvoicesData(inv);
@@ -264,6 +286,28 @@ export const App: React.FC = () => {
           currentUser={currentUser}
           focusCode={focusCode}
           onNavigate={handleNavigate}
+          onRefreshAll={refreshAll}
+        />
+      )}
+
+      {activeTab === 'supply' && (
+        <MasterInventoryPage
+          customers={customers}
+          products={products}
+          suppliers={suppliers}
+          inventory={inventory}
+          currentUser={currentUser}
+          onRefreshAll={refreshAll}
+        />
+      )}
+
+      {activeTab === 'purchasing' && (
+        <PurchasingPayablesPage
+          purchaseOrders={purchaseOrders}
+          payablesData={payablesData}
+          suppliers={suppliers}
+          products={products}
+          currentUser={currentUser}
           onRefreshAll={refreshAll}
         />
       )}

@@ -47,6 +47,27 @@ enum TicketPriority {
   CRITICAL
 }
 
+enum InventoryMovementType {
+  INBOUND_PURCHASE
+  RESERVE_ORDER
+  RELEASE_RESERVATION
+  OUTBOUND_INVOICE
+  MANUAL_ADJUSTMENT
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  APPROVED
+  RECEIVED
+  CANCELED
+}
+
+enum PayableStatus {
+  OPEN
+  PAID
+  CANCELED
+}
+
 model User {
   id                  String             @id @default(cuid())
   name                String
@@ -68,6 +89,10 @@ model User {
   issuedInvoices      SimulatedInvoice[] @relation("InvoiceIssuer")
   invoiceAttempts     InvoiceAttempt[]   @relation("InvoiceAttemptActor")
   settledReceivables  Receivable[]       @relation("ReceivableSettler")
+  inventoryMovements  InventoryMovement[] @relation("InventoryMovementActor")
+  purchaseOrders      PurchaseOrder[]    @relation("PurchaseOrderBuyer")
+  approvedPurchases   PurchaseOrder[]    @relation("PurchaseOrderApprover")
+  paidPayables        Payable[]          @relation("PayablePayer")
 }
 
 model Customer {
@@ -77,10 +102,134 @@ model Customer {
   stateRegistration String
   state             String
   city              String
+  creditLimitCents  Int          @default(500000)
+  paymentTermDays   Int          @default(30)
+  isActive          Boolean      @default(true)
   createdAt         DateTime     @default(now())
 
   orders            SalesOrder[]
   receivables       Receivable[]
+}
+
+model Product {
+  id              String              @id @default(cuid())
+  sku             String              @unique
+  name            String
+  ncm             String
+  defaultCfop     String              @default("5102")
+  unit            String              @default("CX")
+  costCents       Int
+  salePriceCents  Int
+  minStockQty     Int                 @default(10)
+  isActive        Boolean             @default(true)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  inventory       InventoryBalance?
+  movements       InventoryMovement[]
+  purchaseItems   PurchaseOrderItem[]
+}
+
+model Supplier {
+  id                String          @id @default(cuid())
+  name              String
+  taxId             String          @unique
+  stateRegistration String
+  state             String
+  city              String
+  paymentTermDays   Int             @default(30)
+  isActive          Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+
+  purchaseOrders    PurchaseOrder[]
+  payables          Payable[]
+}
+
+model InventoryBalance {
+  id            String   @id @default(cuid())
+  productId     String   @unique
+  warehouseCode String   @default("CD-SP-01")
+  onHandQty     Int      @default(0)
+  reservedQty   Int      @default(0)
+  updatedAt     DateTime @updatedAt
+
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model InventoryMovement {
+  id            String                @id @default(cuid())
+  productId     String
+  type          InventoryMovementType
+  quantityDelta Int
+  referenceType String?
+  referenceCode String?
+  actorId       String?
+  notes         String
+  createdAt     DateTime              @default(now())
+
+  product       Product               @relation(fields: [productId], references: [id], onDelete: Cascade)
+  actor         User?                 @relation("InventoryMovementActor", fields: [actorId], references: [id])
+
+  @@index([productId, createdAt])
+}
+
+model PurchaseOrder {
+  id              String              @id @default(cuid())
+  code            String              @unique
+  supplierId      String
+  buyerId         String
+  status          PurchaseOrderStatus @default(DRAFT)
+  totalCents      Int
+  paymentTermDays Int                 @default(30)
+  notes           String?
+  approvedById    String?
+  approvedAt      DateTime?
+  receivedAt      DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  supplier        Supplier            @relation(fields: [supplierId], references: [id])
+  buyer           User                @relation("PurchaseOrderBuyer", fields: [buyerId], references: [id])
+  approvedBy      User?               @relation("PurchaseOrderApprover", fields: [approvedById], references: [id])
+  items           PurchaseOrderItem[]
+  payable         Payable?
+}
+
+model PurchaseOrderItem {
+  id              String        @id @default(cuid())
+  purchaseOrderId String
+  productId       String
+  sku             String
+  description     String
+  quantity        Int
+  unitCostCents   Int
+  lineTotalCents  Int
+
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product         Product       @relation(fields: [productId], references: [id])
+}
+
+model Payable {
+  id               String        @id @default(cuid())
+  code             String        @unique
+  purchaseOrderId  String        @unique
+  supplierId       String
+  idempotencyKey   String        @unique
+  amountCents      Int
+  issueDate        DateTime
+  dueDate          DateTime
+  status           PayableStatus @default(OPEN)
+  paidAt           DateTime?
+  paidById         String?
+  paymentMethod    String?
+  paymentReference String?
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  supplier         Supplier      @relation(fields: [supplierId], references: [id])
+  paidBy           User?         @relation("PayablePayer", fields: [paidById], references: [id])
 }
 
 model SalesOrder {

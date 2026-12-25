@@ -12,6 +12,7 @@ import {
   formatBpsAsPercent,
   formatBrlFromCents,
 } from '../common/utils/money';
+import { InventoryService } from '../inventory/inventory.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { DecideOrderDto } from './dto/decide-order.dto';
@@ -19,7 +20,10 @@ import { evaluateOrderApprovalPolicy, validateApprovalDecision } from './orders.
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly inventoryService: InventoryService,
+  ) {}
 
   async listOrders(status?: OrderStatus) {
     return this.prisma.salesOrder.findMany({
@@ -131,6 +135,13 @@ export class OrdersService {
     const pricing = calculateOrderPricing(computedSubtotalCents, dto.discountBps);
     const policy = evaluateOrderApprovalPolicy(dto.discountBps);
     const code = await this.generateNextOrderCode();
+
+    // Reserva saldo de estoque para SKUs existentes no catálogo de produtos
+    await this.inventoryService.reserveForOrder(
+      normalizedItems.map((i) => ({ sku: i.sku, quantity: i.quantity })),
+      code,
+      salesperson.id,
+    );
 
     const now = new Date();
     const created = await this.prisma.salesOrder.create({

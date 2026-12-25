@@ -79,6 +79,12 @@ async function wipeOperationalData(prisma: PrismaClient) {
   await prisma.ticketComment.deleteMany();
   await prisma.ticketAttachment.deleteMany();
   await prisma.supportTicket.deleteMany();
+  await prisma.payable.deleteMany();
+  await prisma.purchaseOrderItem.deleteMany();
+  await prisma.purchaseOrder.deleteMany();
+  await prisma.inventoryMovement.deleteMany();
+  await prisma.inventoryBalance.deleteMany();
+  await prisma.product.deleteMany();
   await prisma.receivable.deleteMany();
   await prisma.invoiceAttempt.deleteMany();
   await prisma.simulatedInvoice.deleteMany();

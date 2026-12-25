@@ -218,3 +218,122 @@ export interface InvoicesResponse {
   simulationDisclaimer: string;
   items: SimulatedInvoice[];
 }
+
+export interface Product {
+  id: string;
+  sku: string;
+  name: string;
+  ncm: string;
+  defaultCfop: string;
+  unit: string;
+  costCents: number;
+  salePriceCents: number;
+  minStockQty: number;
+  isActive: boolean;
+  onHandQty: number;
+  reservedQty: number;
+  availableQty: number;
+  belowMinStock: boolean;
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  taxId: string;
+  stateRegistration: string;
+  state: string;
+  city: string;
+  paymentTermDays: number;
+  isActive: boolean;
+}
+
+export interface InventoryOverviewResponse {
+  summary: {
+    totalSkus: number;
+    belowMinCount: number;
+    totalOnHandUnits: number;
+    totalReservedUnits: number;
+  };
+  balances: {
+    productId: string;
+    sku: string;
+    name: string;
+    ncm: string;
+    unit: string;
+    warehouseCode: string;
+    onHandQty: number;
+    reservedQty: number;
+    availableQty: number;
+    minStockQty: number;
+    belowMinStock: boolean;
+  }[];
+  movements: {
+    id: string;
+    type: string;
+    quantityDelta: number;
+    referenceType: string | null;
+    referenceCode: string | null;
+    notes: string;
+    createdAt: string;
+    product?: { sku: string; name: string };
+    actor?: User | null;
+  }[];
+}
+
+export interface PurchaseOrder {
+  id: string;
+  code: string;
+  status: 'DRAFT' | 'APPROVED' | 'RECEIVED' | 'CANCELED';
+  totalCents: number;
+  paymentTermDays: number;
+  notes: string | null;
+  approvedAt: string | null;
+  receivedAt: string | null;
+  createdAt: string;
+  supplier: Supplier;
+  buyer: User;
+  approvedBy: User | null;
+  items: {
+    id: string;
+    productId: string;
+    sku: string;
+    description: string;
+    quantity: number;
+    unitCostCents: number;
+    lineTotalCents: number;
+  }[];
+  payable: Payable | null;
+}
+
+export interface Payable {
+  id: string;
+  code: string;
+  purchaseOrderId: string;
+  supplierId: string;
+  idempotencyKey: string;
+  amountCents: number;
+  issueDate: string;
+  dueDate: string;
+  status: 'OPEN' | 'PAID' | 'CANCELED';
+  isOverdue?: boolean;
+  paidAt: string | null;
+  paymentMethod: string | null;
+  paymentReference: string | null;
+  notes: string | null;
+  supplier?: Supplier;
+  purchaseOrder?: { code: string; status: string };
+  paidBy?: User | null;
+}
+
+export interface PayablesResponse {
+  summary: {
+    totalCount: number;
+    openCount: number;
+    overdueCount: number;
+    paidCount: number;
+    openAmountCents: number;
+    overdueAmountCents: number;
+    paidAmountCents: number;
+  };
+  items: Payable[];
+}

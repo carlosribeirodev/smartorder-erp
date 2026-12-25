@@ -18,6 +18,8 @@ const NAV_ITEMS: { id: NavTab; label: string; subtitle: string }[] = [
   { id: 'orders', label: 'Pedidos & Aprovações', subtitle: 'Pedidos de venda e alçada' },
   { id: 'fiscal', label: 'Nota Fiscal Simulada', subtitle: 'Emissão e reprocessamento' },
   { id: 'finance', label: 'Contas a Receber', subtitle: 'Vencimento e liquidação' },
+  { id: 'supply', label: 'Cadastros & Estoque', subtitle: 'Clientes, produtos e saldos' },
+  { id: 'purchasing', label: 'Compras & A Pagar', subtitle: 'Reposição e fornecedores' },
 ];
 
 export const Layout: React.FC<LayoutProps> = ({

@@ -22,6 +22,8 @@ const LABELS: Record<string, { text: string; tone: string }> = {
   MEDIUM: { text: 'Média', tone: 'info' },
   HIGH: { text: 'Alta', tone: 'warn' },
   CRITICAL: { text: 'Crítica', tone: 'danger' },
+  DRAFT: { text: 'Rascunho', tone: 'neutral' },
+  RECEIVED: { text: 'Recebido', tone: 'success' },
 };
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, isOverdue }) => {

@@ -1,10 +1,16 @@
 import type {
   Customer,
   IncidentsResponse,
+  InventoryOverviewResponse,
   InvoicesResponse,
+  Payable,
+  PayablesResponse,
+  Product,
+  PurchaseOrder,
   Receivable,
   ReceivablesResponse,
   SalesOrder,
+  Supplier,
   SupportTicket,
   TicketPriority,
   TicketStatus,
@@ -224,6 +230,97 @@ export const api = {
     },
   ) =>
     request<Receivable>(`/receivables/${encodeURIComponent(idOrCode)}/settle`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  // Cadastros & Estoque
+  listMasterCustomers: () => request<Customer[]>('/master-data/customers'),
+  createCustomer: (body: {
+    name: string;
+    taxId: string;
+    stateRegistration: string;
+    state: string;
+    city: string;
+    creditLimitCents?: number;
+    paymentTermDays?: number;
+  }) =>
+    request<Customer>('/master-data/customers', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  listProducts: () => request<Product[]>('/master-data/products'),
+  createProduct: (body: {
+    sku: string;
+    name: string;
+    ncm: string;
+    defaultCfop?: string;
+    unit?: string;
+    costCents: number;
+    salePriceCents: number;
+    minStockQty?: number;
+    initialStockQty?: number;
+  }) =>
+    request<Product>('/master-data/products', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  listSuppliers: () => request<Supplier[]>('/master-data/suppliers'),
+  createSupplier: (body: {
+    name: string;
+    taxId: string;
+    stateRegistration: string;
+    state: string;
+    city: string;
+    paymentTermDays?: number;
+  }) =>
+    request<Supplier>('/master-data/suppliers', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  getInventory: () => request<InventoryOverviewResponse>('/inventory'),
+  adjustInventory: (body: { productIdOrSku: string; quantityDelta: number; notes: string }) =>
+    request('/inventory/adjust', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  // Compras & Contas a Pagar
+  listPurchaseOrders: () => request<PurchaseOrder[]>('/purchasing/orders'),
+  createPurchaseOrder: (body: {
+    supplierId: string;
+    items: { productId: string; quantity: number; unitCostCents?: number }[];
+    paymentTermDays?: number;
+    notes?: string;
+  }) =>
+    request<PurchaseOrder>('/purchasing/orders', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  approvePurchaseOrder: (idOrCode: string) =>
+    request<PurchaseOrder>(`/purchasing/orders/${encodeURIComponent(idOrCode)}/approve`, {
+      method: 'POST',
+    }),
+  receivePurchaseOrder: (idOrCode: string) =>
+    request<{ purchaseOrder: PurchaseOrder; payable: Payable; message: string }>(
+      `/purchasing/orders/${encodeURIComponent(idOrCode)}/receive`,
+      { method: 'POST' },
+    ),
+
+  listPayables: (filter?: 'OPEN' | 'PAID' | 'OVERDUE') =>
+    request<PayablesResponse>(
+      filter ? `/payables?filter=${encodeURIComponent(filter)}` : '/payables',
+    ),
+  payPayable: (
+    idOrCode: string,
+    body: {
+      paymentMethod: 'PIX' | 'BOLETO' | 'TED' | 'DEPOSITO';
+      paymentReference: string;
+      notes?: string;
+    },
+  ) =>
+    request<Payable>(`/payables/${encodeURIComponent(idOrCode)}/pay`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),

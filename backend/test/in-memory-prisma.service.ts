@@ -1,6 +1,9 @@
 import {
+  InventoryMovementType,
   InvoiceStatus,
   OrderStatus,
+  PayableStatus,
+  PurchaseOrderStatus,
   ReceivableStatus,
   TicketPriority,
   TicketStatus,
@@ -33,6 +36,13 @@ export class InMemoryPrismaService {
   simulatedInvoices: any[] = [];
   invoiceAttempts: any[] = [];
   receivables: any[] = [];
+  products: any[] = [];
+  suppliers: any[] = [];
+  inventoryBalances: any[] = [];
+  inventoryMovements: any[] = [];
+  purchaseOrders: any[] = [];
+  purchaseOrderItems: any[] = [];
+  payables: any[] = [];
 
   constructor() {
     this.resetAndSeed();
@@ -650,6 +660,173 @@ export class InMemoryPrismaService {
         updatedAt: daysAgo(19),
       },
     ];
+
+    this.products = [
+      {
+        id: 'prod-beb-iso',
+        sku: 'BEB-ISO-012',
+        name: 'Caixa Bebida Isotônica 500ml (12 un)',
+        ncm: '22021000',
+        defaultCfop: '5102',
+        unit: 'CX',
+        costCents: 3800,
+        salePriceCents: 6000,
+        minStockQty: 20,
+        isActive: true,
+        createdAt: daysAgo(20),
+        updatedAt: daysAgo(20),
+      },
+      {
+        id: 'prod-agu-min',
+        sku: 'AGU-MIN-024',
+        name: 'Fardo Água Mineral Premium (24 un)',
+        ncm: '22011000',
+        defaultCfop: '5102',
+        unit: 'FD',
+        costCents: 3100,
+        salePriceCents: 5000,
+        minStockQty: 15,
+        isActive: true,
+        createdAt: daysAgo(20),
+        updatedAt: daysAgo(20),
+      },
+      {
+        id: 'prod-snk-mix',
+        sku: 'SNK-MIX-050',
+        name: 'Caixa Mix de Snacks Saudáveis (50 un)',
+        ncm: '19059090',
+        defaultCfop: '6102',
+        unit: 'CX',
+        costCents: 6400,
+        salePriceCents: 10000,
+        minStockQty: 12,
+        isActive: true,
+        createdAt: daysAgo(20),
+        updatedAt: daysAgo(20),
+      },
+    ];
+
+    this.inventoryBalances = [
+      { id: 'bal-1', productId: 'prod-beb-iso', warehouseCode: 'CD-SP-01', onHandQty: 18, reservedQty: 10, updatedAt: daysAgo(1) },
+      { id: 'bal-2', productId: 'prod-agu-min', warehouseCode: 'CD-SP-01', onHandQty: 42, reservedQty: 8, updatedAt: daysAgo(1) },
+      { id: 'bal-3', productId: 'prod-snk-mix', warehouseCode: 'CD-SP-01', onHandQty: 35, reservedQty: 25, updatedAt: daysAgo(1) },
+    ];
+
+    this.inventoryMovements = [
+      {
+        id: 'mov-1',
+        productId: 'prod-beb-iso',
+        type: InventoryMovementType.INBOUND_PURCHASE,
+        quantityDelta: 18,
+        referenceType: 'SEED_BALANCE',
+        referenceCode: 'CD-SP-01',
+        actorId: 'user-lucas',
+        notes: 'Saldo inicial CD-SP-01.',
+        createdAt: daysAgo(15),
+      },
+    ];
+
+    this.suppliers = [
+      {
+        id: 'sup-atlantico',
+        name: 'Distribuidora Atlântico Bebidas Ltda.',
+        taxId: '56789012000144',
+        stateRegistration: '112233445566',
+        state: 'SP',
+        city: 'Campinas',
+        paymentTermDays: 28,
+        isActive: true,
+        createdAt: daysAgo(30),
+      },
+      {
+        id: 'sup-serra-sul',
+        name: 'Indústria Serra Sul Alimentos S.A.',
+        taxId: '67890123000155',
+        stateRegistration: '8877665544',
+        state: 'RS',
+        city: 'Caxias do Sul',
+        paymentTermDays: 30,
+        isActive: true,
+        createdAt: daysAgo(30),
+      },
+    ];
+
+    this.purchaseOrders = [
+      {
+        id: 'po-2001',
+        code: 'PO-2001',
+        supplierId: 'sup-serra-sul',
+        buyerId: 'user-lucas',
+        status: PurchaseOrderStatus.RECEIVED,
+        totalCents: 192000,
+        paymentTermDays: 30,
+        notes: 'Reposição de mix de snacks.',
+        approvedById: 'user-carlos',
+        approvedAt: daysAgo(12),
+        receivedAt: daysAgo(10),
+        createdAt: daysAgo(13),
+        updatedAt: daysAgo(10),
+      },
+      {
+        id: 'po-2002',
+        code: 'PO-2002',
+        supplierId: 'sup-atlantico',
+        buyerId: 'user-lucas',
+        status: PurchaseOrderStatus.APPROVED,
+        totalCents: 114000,
+        paymentTermDays: 28,
+        notes: 'Reposição de bebida isotônica.',
+        approvedById: 'user-carlos',
+        approvedAt: daysAgo(1),
+        receivedAt: null,
+        createdAt: daysAgo(2),
+        updatedAt: daysAgo(1),
+      },
+    ];
+
+    this.purchaseOrderItems = [
+      {
+        id: 'poi-2001-1',
+        purchaseOrderId: 'po-2001',
+        productId: 'prod-snk-mix',
+        sku: 'SNK-MIX-050',
+        description: 'Caixa Mix de Snacks Saudáveis (50 un)',
+        quantity: 30,
+        unitCostCents: 6400,
+        lineTotalCents: 192000,
+      },
+      {
+        id: 'poi-2002-1',
+        purchaseOrderId: 'po-2002',
+        productId: 'prod-beb-iso',
+        sku: 'BEB-ISO-012',
+        description: 'Caixa Bebida Isotônica 500ml (12 un)',
+        quantity: 30,
+        unitCostCents: 3800,
+        lineTotalCents: 114000,
+      },
+    ];
+
+    this.payables = [
+      {
+        id: 'pay-ap-101',
+        code: 'AP-000101',
+        purchaseOrderId: 'po-2001',
+        supplierId: 'sup-serra-sul',
+        idempotencyKey: 'payable-po-2001',
+        amountCents: 192000,
+        issueDate: daysAgo(10),
+        dueDate: new Date(now.getTime() + 20 * 24 * 60 * 60 * 1000),
+        status: PayableStatus.OPEN,
+        paidAt: null,
+        paidById: null,
+        paymentMethod: null,
+        paymentReference: null,
+        notes: 'Título gerado no recebimento de PO-2001.',
+        createdAt: daysAgo(10),
+        updatedAt: daysAgo(10),
+      },
+    ];
   }
 
   private hydrateOrder(order: any, include?: any): any {
@@ -769,7 +946,252 @@ export class InMemoryPrismaService {
 
   customer = {
     findMany: async () => [...this.customers].sort((a, b) => a.name.localeCompare(b.name)),
-    findUnique: async ({ where }: any) => this.customers.find((c) => c.id === where.id) ?? null,
+    findUnique: async ({ where }: any) =>
+      this.customers.find((c) => (where.id && c.id === where.id) || (where.taxId && c.taxId === where.taxId)) ?? null,
+    findFirst: async ({ where }: any) =>
+      this.customers.find((c) => (where?.taxId ? c.taxId === where.taxId : true)) ?? null,
+    create: async ({ data }: any) => {
+      const row = { id: nextId('cust'), isActive: true, creditLimitCents: 500000, paymentTermDays: 30, createdAt: new Date(), ...data };
+      this.customers.push(row);
+      return row;
+    },
+    update: async ({ where, data }: any) => {
+      const c = this.customers.find((x) => x.id === where.id);
+      Object.assign(c, data);
+      return c;
+    },
+  };
+
+  product = {
+    findMany: async ({ include }: any = {}) =>
+      [...this.products]
+        .sort((a, b) => a.sku.localeCompare(b.sku))
+        .map((p) => ({
+          ...p,
+          inventory: include?.inventory
+            ? this.inventoryBalances.find((b) => b.productId === p.id) ?? null
+            : undefined,
+        })),
+    findUnique: async ({ where, include }: any) => {
+      const p = this.products.find(
+        (x) => (where.id && x.id === where.id) || (where.sku && x.sku === where.sku),
+      );
+      if (!p) return null;
+      return {
+        ...p,
+        inventory: include?.inventory
+          ? this.inventoryBalances.find((b) => b.productId === p.id) ?? null
+          : undefined,
+      };
+    },
+    findFirst: async ({ where, include }: any) => {
+      const p = this.products.find((x) =>
+        where?.OR
+          ? where.OR.some((c: any) => (c.id && x.id === c.id) || (c.sku && x.sku === c.sku))
+          : true,
+      );
+      if (!p) return null;
+      return {
+        ...p,
+        inventory: include?.inventory
+          ? this.inventoryBalances.find((b) => b.productId === p.id) ?? null
+          : undefined,
+      };
+    },
+    create: async ({ data, include }: any) => {
+      const now = new Date();
+      const { inventory, ...fields } = data;
+      const p = { id: nextId('prod'), isActive: true, createdAt: now, updatedAt: now, ...fields };
+      this.products.push(p);
+      if (inventory?.create) {
+        this.inventoryBalances.push({
+          id: nextId('bal'),
+          productId: p.id,
+          updatedAt: now,
+          ...inventory.create,
+        });
+      }
+      return {
+        ...p,
+        inventory: include?.inventory
+          ? this.inventoryBalances.find((b) => b.productId === p.id) ?? null
+          : undefined,
+      };
+    },
+  };
+
+  supplier = {
+    findMany: async () => [...this.suppliers].sort((a, b) => a.name.localeCompare(b.name)),
+    findUnique: async ({ where }: any) => this.suppliers.find((s) => s.id === where.id) ?? null,
+    findFirst: async ({ where }: any) =>
+      this.suppliers.find((s) => (where?.taxId ? s.taxId === where.taxId : true)) ?? null,
+    create: async ({ data }: any) => {
+      const row = { id: nextId('sup'), isActive: true, paymentTermDays: 30, createdAt: new Date(), ...data };
+      this.suppliers.push(row);
+      return row;
+    },
+  };
+
+  inventoryBalance = {
+    findUnique: async ({ where }: any) =>
+      this.inventoryBalances.find((b) => b.productId === where.productId) ?? null,
+    update: async ({ where, data }: any) => {
+      const b = this.inventoryBalances.find((x) => x.productId === where.productId);
+      Object.assign(b, data, { updatedAt: new Date() });
+      return b;
+    },
+    upsert: async ({ where, update, create }: any) => {
+      const existing = this.inventoryBalances.find((x) => x.productId === where.productId);
+      if (existing) {
+        Object.assign(existing, update, { updatedAt: new Date() });
+        return existing;
+      }
+      const created = { id: nextId('bal'), updatedAt: new Date(), ...create };
+      this.inventoryBalances.push(created);
+      return created;
+    },
+  };
+
+  inventoryMovement = {
+    findMany: async ({ include, take }: any = {}) => {
+      let rows = [...this.inventoryMovements].sort(
+        (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+      );
+      if (take) rows = rows.slice(0, take);
+      return rows.map((m) => ({
+        ...m,
+        product: include?.product ? this.products.find((p) => p.id === m.productId) ?? null : undefined,
+        actor: include?.actor ? this.users.find((u) => u.id === m.actorId) ?? null : undefined,
+      }));
+    },
+    create: async ({ data, include }: any) => {
+      const row = { id: nextId('mov'), createdAt: new Date(), ...data };
+      this.inventoryMovements.push(row);
+      return {
+        ...row,
+        product: include?.product ? this.products.find((p) => p.id === row.productId) ?? null : undefined,
+        actor: include?.actor ? this.users.find((u) => u.id === row.actorId) ?? null : undefined,
+      };
+    },
+  };
+
+  private hydratePO(po: any, include?: any): any {
+    if (!po) return null;
+    const copy = { ...po };
+    if (!include) return copy;
+    if (include.supplier) copy.supplier = this.suppliers.find((s) => s.id === po.supplierId) ?? null;
+    if (include.buyer) copy.buyer = this.users.find((u) => u.id === po.buyerId) ?? null;
+    if (include.approvedBy) copy.approvedBy = this.users.find((u) => u.id === po.approvedById) ?? null;
+    if (include.items) {
+      copy.items = this.purchaseOrderItems
+        .filter((i) => i.purchaseOrderId === po.id)
+        .map((i) => ({
+          ...i,
+          product: this.products.find((p) => p.id === i.productId) ?? null,
+        }));
+    }
+    if (include.payable) copy.payable = this.payables.find((p) => p.purchaseOrderId === po.id) ?? null;
+    return copy;
+  }
+
+  purchaseOrder = {
+    findMany: async ({ include, select }: any = {}) => {
+      const rows = [...this.purchaseOrders].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      if (select?.code) return rows.map((r) => ({ code: r.code }));
+      return rows.map((r) => this.hydratePO(r, include));
+    },
+    findUnique: async ({ where, include }: any) => {
+      const found = this.purchaseOrders.find(
+        (p) => (where.id && p.id === where.id) || (where.code && p.code === where.code),
+      );
+      return this.hydratePO(found, include);
+    },
+    findFirst: async ({ where, include }: any) => {
+      const found = this.purchaseOrders.find((p) =>
+        where?.OR
+          ? where.OR.some((c: any) => (c.id && p.id === c.id) || (c.code && p.code === c.code))
+          : true,
+      );
+      return this.hydratePO(found, include);
+    },
+    create: async ({ data, include }: any) => {
+      const now = new Date();
+      const { items, ...fields } = data;
+      const po = {
+        id: nextId('po'),
+        approvedById: null,
+        approvedAt: null,
+        receivedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        ...fields,
+      };
+      this.purchaseOrders.push(po);
+      if (items?.create) {
+        const list = Array.isArray(items.create) ? items.create : [items.create];
+        for (const item of list) {
+          this.purchaseOrderItems.push({ id: nextId('poi'), purchaseOrderId: po.id, ...item });
+        }
+      }
+      return this.hydratePO(po, include);
+    },
+    update: async ({ where, data, include }: any) => {
+      const po = this.purchaseOrders.find((p) => p.id === where.id);
+      Object.assign(po, data, { updatedAt: new Date() });
+      return this.hydratePO(po, include);
+    },
+  };
+
+  private hydratePayable(pay: any, include?: any): any {
+    if (!pay) return null;
+    const copy = { ...pay };
+    if (!include) return copy;
+    if (include.supplier) copy.supplier = this.suppliers.find((s) => s.id === pay.supplierId) ?? null;
+    if (include.purchaseOrder)
+      copy.purchaseOrder = this.purchaseOrders.find((po) => po.id === pay.purchaseOrderId) ?? null;
+    if (include.paidBy) copy.paidBy = this.users.find((u) => u.id === pay.paidById) ?? null;
+    return copy;
+  }
+
+  payable = {
+    findMany: async ({ include, select }: any = {}) => {
+      if (select?.code) return this.payables.map((p) => ({ code: p.code }));
+      return this.payables.map((p) => this.hydratePayable(p, include));
+    },
+    findFirst: async ({ where, include }: any) => {
+      const found = this.payables.find((p) =>
+        where?.OR
+          ? where.OR.some(
+              (c: any) =>
+                (c.id && p.id === c.id) ||
+                (c.code && p.code === c.code) ||
+                (c.purchaseOrderId && p.purchaseOrderId === c.purchaseOrderId) ||
+                (c.idempotencyKey && p.idempotencyKey === c.idempotencyKey),
+            )
+          : true,
+      );
+      return this.hydratePayable(found, include);
+    },
+    create: async ({ data, include }: any) => {
+      const now = new Date();
+      const row = {
+        id: nextId('pay'),
+        paidAt: null,
+        paidById: null,
+        paymentMethod: null,
+        paymentReference: null,
+        createdAt: now,
+        updatedAt: now,
+        ...data,
+      };
+      this.payables.push(row);
+      return this.hydratePayable(row, include);
+    },
+    update: async ({ where, data, include }: any) => {
+      const row = this.payables.find((p) => p.id === where.id);
+      Object.assign(row, data, { updatedAt: new Date() });
+      return this.hydratePayable(row, include);
+    },
   };
 
   salesOrder = {

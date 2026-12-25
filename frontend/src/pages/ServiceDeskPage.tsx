@@ -100,6 +100,10 @@ export const ServiceDeskPage: React.FC<ServiceDeskPageProps> = ({
       onNavigate('finance', ticket.relatedEntityCode);
       return;
     }
+    if (ticket.relatedEntityType === 'INVENTORY') {
+      onNavigate('supply', ticket.relatedEntityCode ?? undefined);
+      return;
+    }
     if (ticket.order?.code) {
       onNavigate('orders', ticket.order.code);
     }

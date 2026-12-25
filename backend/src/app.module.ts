@@ -5,8 +5,11 @@ import { ERP_RULES } from './common/constants/erp-rules';
 import { FinanceModule } from './finance/finance.module';
 import { FiscalModule } from './fiscal/fiscal.module';
 import { IncidentsModule } from './incidents/incidents.module';
+import { InventoryModule } from './inventory/inventory.module';
+import { MasterDataModule } from './master-data/master-data.module';
 import { OrdersModule } from './orders/orders.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { PurchasingModule } from './purchasing/purchasing.module';
 import { UsersModule } from './users/users.module';
 
 @Controller('health')
@@ -29,6 +32,9 @@ class HealthController {
     PrismaModule,
     AuthModule,
     UsersModule,
+    MasterDataModule,
+    InventoryModule,
+    PurchasingModule,
     IncidentsModule,
     OrdersModule,
     FiscalModule,
