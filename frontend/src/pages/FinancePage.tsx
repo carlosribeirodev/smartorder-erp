@@ -324,8 +324,8 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                     Confirmar Baixa como {currentUser?.name}
                   </button>
                   <p className="muted small" style={{ marginTop: 8, marginBottom: 0 }}>
-                    Requer perfil <strong>Analista Financeiro</strong> (ex.: Rafael Oliveira) ou Gerente
-                    Comercial.
+                    Requer perfil <strong>Analista Financeiro</strong> (ex.: Rafael Oliveira) ou{' '}
+                    <strong>Administrador ERP</strong> (respeitando Segregação de Funções).
                   </p>
                 </form>
               ) : (

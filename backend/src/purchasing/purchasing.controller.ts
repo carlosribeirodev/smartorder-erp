@@ -45,7 +45,7 @@ export class PurchasingController {
     return this.purchasingService.listPayables(filter);
   }
 
-  @Roles(UserRole.FINANCE_ANALYST, UserRole.SALES_MANAGER, UserRole.ERP_ADMIN)
+  @Roles(UserRole.FINANCE_ANALYST, UserRole.ERP_ADMIN)
   @Post('payables/:idOrCode/pay')
   payPayable(
     @CurrentUser() user: AuthenticatedUser,

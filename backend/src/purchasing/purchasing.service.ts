@@ -4,7 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PayableStatus, PurchaseOrderStatus } from '@prisma/client';
+import { PayableStatus, PurchaseOrderStatus, UserRole } from '@prisma/client';
+import { nextSequenceValue } from '../common/utils/code-sequence';
 import { computeDueDate } from '../finance/finance.domain';
 import { InventoryService } from '../inventory/inventory.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -39,192 +40,219 @@ export class PurchasingService {
   }
 
   async createPurchaseOrder(dto: CreatePurchaseOrderDto, buyerId: string) {
-    const supplier = await this.prisma.supplier.findUnique({ where: { id: dto.supplierId } });
-    if (!supplier) {
-      throw new NotFoundException(`Fornecedor "${dto.supplierId}" não encontrado.`);
-    }
-
-    const normalizedItems: {
-      productId: string;
-      sku: string;
-      description: string;
-      quantity: number;
-      unitCostCents: number;
-      lineTotalCents: number;
-    }[] = [];
-
-    for (const item of dto.items) {
-      const product = await this.prisma.product.findFirst({
-        where: { OR: [{ id: item.productId }, { sku: item.productId }] },
-      });
-      if (!product) {
-        throw new NotFoundException(`Produto "${item.productId}" não encontrado.`);
+    return this.prisma.$transaction(async (tx) => {
+      const supplier = await tx.supplier.findUnique({ where: { id: dto.supplierId } });
+      if (!supplier) {
+        throw new NotFoundException(`Fornecedor "${dto.supplierId}" não encontrado.`);
       }
-      const unitCost = item.unitCostCents ?? product.costCents;
-      normalizedItems.push({
-        productId: product.id,
-        sku: product.sku,
-        description: product.name,
-        quantity: item.quantity,
-        unitCostCents: unitCost,
-        lineTotalCents: unitCost * item.quantity,
-      });
-    }
 
-    const totalCents = normalizedItems.reduce((sum, i) => sum + i.lineTotalCents, 0);
-    const code = await this.nextPurchaseOrderCode();
+      const normalizedItems: {
+        productId: string;
+        sku: string;
+        description: string;
+        quantity: number;
+        unitCostCents: number;
+        lineTotalCents: number;
+      }[] = [];
 
-    return this.prisma.purchaseOrder.create({
-      data: {
-        code,
-        supplierId: supplier.id,
-        buyerId,
-        status: PurchaseOrderStatus.DRAFT,
-        totalCents,
-        paymentTermDays: dto.paymentTermDays ?? supplier.paymentTermDays,
-        notes: dto.notes?.trim() || null,
-        items: {
-          create: normalizedItems,
+      for (const item of dto.items) {
+        const product = await tx.product.findFirst({
+          where: { OR: [{ id: item.productId }, { sku: item.productId }] },
+        });
+        if (!product) {
+          throw new NotFoundException(`Produto "${item.productId}" não encontrado.`);
+        }
+        const unitCost = item.unitCostCents ?? product.costCents;
+        normalizedItems.push({
+          productId: product.id,
+          sku: product.sku,
+          description: product.name,
+          quantity: item.quantity,
+          unitCostCents: unitCost,
+          lineTotalCents: unitCost * item.quantity,
+        });
+      }
+
+      const totalCents = normalizedItems.reduce((sum, i) => sum + i.lineTotalCents, 0);
+      const seq = await nextSequenceValue(tx, 'purchase_order_code_seq');
+      const code = `PO-${seq}`;
+
+      return tx.purchaseOrder.create({
+        data: {
+          code,
+          supplierId: supplier.id,
+          buyerId,
+          status: PurchaseOrderStatus.DRAFT,
+          totalCents,
+          paymentTermDays: dto.paymentTermDays ?? supplier.paymentTermDays,
+          notes: dto.notes?.trim() || null,
+          items: {
+            create: normalizedItems,
+          },
         },
-      },
-      include: {
-        supplier: true,
-        buyer: true,
-        approvedBy: true,
-        items: { include: { product: true } },
-        payable: true,
-      },
+        include: {
+          supplier: true,
+          buyer: true,
+          approvedBy: true,
+          items: { include: { product: true } },
+          payable: true,
+        },
+      });
     });
   }
 
   async approvePurchaseOrder(idOrCode: string, approverId: string) {
-    const po = await this.prisma.purchaseOrder.findFirst({
-      where: { OR: [{ id: idOrCode }, { code: idOrCode }] },
-    });
-    if (!po) {
-      throw new NotFoundException(`Pedido de compra "${idOrCode}" não encontrado.`);
-    }
-    if (po.status !== PurchaseOrderStatus.DRAFT) {
-      throw new ConflictException({
-        code: 'PURCHASE_ORDER_NOT_DRAFT',
-        message: `Pedido de compra ${po.code} não está em rascunho (status atual: ${po.status}).`,
+    return this.prisma.$transaction(async (tx) => {
+      const po = await tx.purchaseOrder.findFirst({
+        where: { OR: [{ id: idOrCode }, { code: idOrCode }] },
       });
-    }
-    if (po.buyerId === approverId) {
-      throw new ForbiddenException({
-        code: 'SEGREGATION_OF_DUTIES_VIOLATION',
-        message:
-          'Violação de Segregação de Funções (SoD): o aprovador do pedido de compra deve ser diferente do comprador criador.',
-      });
-    }
+      if (!po) {
+        throw new NotFoundException(`Pedido de compra "${idOrCode}" não encontrado.`);
+      }
+      if (po.status !== PurchaseOrderStatus.DRAFT) {
+        throw new ConflictException({
+          code: 'PURCHASE_ORDER_NOT_DRAFT',
+          message: `Pedido de compra ${po.code} não está em rascunho (status atual: ${po.status}).`,
+        });
+      }
+      if (po.buyerId === approverId) {
+        throw new ForbiddenException({
+          code: 'SEGREGATION_OF_DUTIES_VIOLATION',
+          message:
+            'Violação de Segregação de Funções (SoD): o aprovador do pedido de compra deve ser diferente do comprador criador.',
+        });
+      }
 
-    return this.prisma.purchaseOrder.update({
-      where: { id: po.id },
-      data: {
-        status: PurchaseOrderStatus.APPROVED,
-        approvedById: approverId,
-        approvedAt: new Date(),
-      },
-      include: {
-        supplier: true,
-        buyer: true,
-        approvedBy: true,
-        items: { include: { product: true } },
-        payable: true,
-      },
+      const transition = await tx.purchaseOrder.updateMany({
+        where: { id: po.id, status: PurchaseOrderStatus.DRAFT },
+        data: {
+          status: PurchaseOrderStatus.APPROVED,
+          approvedById: approverId,
+          approvedAt: new Date(),
+        },
+      });
+      if (transition.count !== 1) {
+        throw new ConflictException({
+          code: 'PURCHASE_ORDER_NOT_DRAFT',
+          message: `Pedido de compra ${po.code} já foi processado por outra solicitação.`,
+        });
+      }
+
+      return tx.purchaseOrder.findUnique({
+        where: { id: po.id },
+        include: {
+          supplier: true,
+          buyer: true,
+          approvedBy: true,
+          items: { include: { product: true } },
+          payable: true,
+        },
+      });
     });
   }
 
   async receivePurchaseOrder(idOrCode: string, actorId: string) {
-    const po = await this.prisma.purchaseOrder.findFirst({
-      where: { OR: [{ id: idOrCode }, { code: idOrCode }] },
-      include: {
-        supplier: true,
-        items: true,
-        payable: true,
-      },
-    });
-    if (!po) {
-      throw new NotFoundException(`Pedido de compra "${idOrCode}" não encontrado.`);
-    }
-    if (po.status === PurchaseOrderStatus.RECEIVED) {
-      throw new ConflictException({
-        code: 'PURCHASE_ORDER_ALREADY_RECEIVED',
-        message: `Recebimento duplicado bloqueado: o pedido de compra ${po.code} já foi recebido.`,
-      });
-    }
-    if (po.status !== PurchaseOrderStatus.APPROVED) {
-      throw new ConflictException({
-        code: 'PURCHASE_ORDER_NOT_APPROVED',
-        message: `O pedido de compra ${po.code} precisa estar APPROVED antes do recebimento (status atual: ${po.status}).`,
-      });
-    }
-
-    const now = new Date();
-    await this.prisma.purchaseOrder.update({
-      where: { id: po.id },
-      data: {
-        status: PurchaseOrderStatus.RECEIVED,
-        receivedAt: now,
-      },
-    });
-
-    // 1. Entrada física no estoque
-    await this.inventoryService.registerInboundFromPurchase(
-      po.items.map((i: any) => ({
-        productId: i.productId,
-        sku: i.sku,
-        quantity: i.quantity,
-      })),
-      po.code,
-      actorId,
-    );
-
-    // 2. Geração idempotente em Contas a Pagar
-    const idempotencyKey = `payable-${po.id}`;
-    let payable = await this.prisma.payable.findFirst({
-      where: { OR: [{ purchaseOrderId: po.id }, { idempotencyKey }] },
-      include: { supplier: true, purchaseOrder: true, paidBy: true },
-    });
-
-    if (!payable) {
-      const code = await this.nextPayableCode();
-      const dueDate = computeDueDate(now, po.paymentTermDays);
-      payable = await this.prisma.payable.create({
-        data: {
-          code,
-          purchaseOrderId: po.id,
-          supplierId: po.supplierId,
-          idempotencyKey,
-          amountCents: po.totalCents,
-          issueDate: now,
-          dueDate,
-          status: PayableStatus.OPEN,
-          notes: `Título gerado no recebimento do pedido de compra ${po.code}.`,
+    return this.prisma.$transaction(async (tx) => {
+      const po = await tx.purchaseOrder.findFirst({
+        where: { OR: [{ id: idOrCode }, { code: idOrCode }] },
+        include: {
+          supplier: true,
+          items: true,
+          payable: true,
         },
+      });
+      if (!po) {
+        throw new NotFoundException(`Pedido de compra "${idOrCode}" não encontrado.`);
+      }
+      if (po.status === PurchaseOrderStatus.RECEIVED) {
+        throw new ConflictException({
+          code: 'PURCHASE_ORDER_ALREADY_RECEIVED',
+          message: `Recebimento duplicado bloqueado: o pedido de compra ${po.code} já foi recebido.`,
+        });
+      }
+      if (po.status !== PurchaseOrderStatus.APPROVED) {
+        throw new ConflictException({
+          code: 'PURCHASE_ORDER_NOT_APPROVED',
+          message: `O pedido de compra ${po.code} precisa estar APPROVED antes do recebimento (status atual: ${po.status}).`,
+        });
+      }
+
+      const now = new Date();
+      // A-02: trava condicional atômica impede crédito duplo de estoque em chamadas concorrentes
+      const transition = await tx.purchaseOrder.updateMany({
+        where: { id: po.id, status: PurchaseOrderStatus.APPROVED },
+        data: {
+          status: PurchaseOrderStatus.RECEIVED,
+          receivedAt: now,
+        },
+      });
+
+      if (transition.count !== 1) {
+        throw new ConflictException({
+          code: 'PURCHASE_ORDER_ALREADY_RECEIVED',
+          message: `Recebimento duplicado bloqueado: o pedido de compra ${po.code} já foi recebido em outra solicitação.`,
+        });
+      }
+
+      // 1. Entrada física no estoque dentro da mesma transação
+      await this.inventoryService.registerInboundFromPurchase(
+        po.items.map((i: any) => ({
+          productId: i.productId,
+          sku: i.sku,
+          quantity: i.quantity,
+        })),
+        po.code,
+        actorId,
+        tx,
+      );
+
+      // 2. Geração idempotente em Contas a Pagar dentro da mesma transação
+      const idempotencyKey = `payable-${po.id}`;
+      let payable = await tx.payable.findFirst({
+        where: { OR: [{ purchaseOrderId: po.id }, { idempotencyKey }] },
         include: { supplier: true, purchaseOrder: true, paidBy: true },
       });
-    }
 
-    const updatedPo = await this.prisma.purchaseOrder.findUnique({
-      where: { id: po.id },
-      include: {
-        supplier: true,
-        buyer: true,
-        approvedBy: true,
-        items: { include: { product: true } },
-        payable: true,
-      },
+      if (!payable) {
+        const seq = await nextSequenceValue(tx, 'payable_code_seq');
+        const code = `AP-${String(seq).padStart(6, '0')}`;
+        const dueDate = computeDueDate(now, po.paymentTermDays);
+        payable = await tx.payable.create({
+          data: {
+            code,
+            purchaseOrderId: po.id,
+            supplierId: po.supplierId,
+            idempotencyKey,
+            amountCents: po.totalCents,
+            issueDate: now,
+            dueDate,
+            status: PayableStatus.OPEN,
+            notes: `Título gerado no recebimento do pedido de compra ${po.code}.`,
+          },
+          include: { supplier: true, purchaseOrder: true, paidBy: true },
+        });
+      }
+
+      const updatedPo = await tx.purchaseOrder.findUnique({
+        where: { id: po.id },
+        include: {
+          supplier: true,
+          buyer: true,
+          approvedBy: true,
+          items: { include: { product: true } },
+          payable: true,
+        },
+      });
+
+      return {
+        purchaseOrder: updatedPo,
+        payable: {
+          ...payable,
+          isOverdue: isPayableOverdue(payable.status, payable.dueDate, now),
+        },
+        message: `Pedido de compra ${po.code} recebido: estoque atualizado e título ${payable.code} gerado em Contas a Pagar.`,
+      };
     });
-
-    return {
-      purchaseOrder: updatedPo,
-      payable: {
-        ...payable,
-        isOverdue: isPayableOverdue(payable.status, payable.dueDate, now),
-      },
-      message: `Pedido de compra ${po.code} recebido: estoque atualizado e título ${payable.code} gerado em Contas a Pagar.`,
-    };
   }
 
   async listPayables(filter?: 'OPEN' | 'PAID' | 'OVERDUE') {
@@ -269,71 +297,88 @@ export class PurchasingService {
   }
 
   async payPayable(idOrCode: string, dto: PayPayableDto, actorId: string) {
-    const payable = await this.prisma.payable.findFirst({
-      where: { OR: [{ id: idOrCode }, { code: idOrCode }] },
-    });
-    if (!payable) {
-      throw new NotFoundException(`Título a pagar "${idOrCode}" não encontrado.`);
+    const actor = await this.prisma.user.findUnique({ where: { id: actorId } });
+    if (!actor) {
+      throw new NotFoundException(`Usuário "${actorId}" não encontrado.`);
     }
-    if (payable.status === PayableStatus.PAID) {
-      throw new ConflictException({
-        code: 'PAYABLE_ALREADY_PAID',
-        message: `Pagamento duplicado bloqueado: o título ${payable.code} já foi pago.`,
-      });
-    }
-    if (payable.status === PayableStatus.CANCELED) {
-      throw new ConflictException({
-        code: 'PAYABLE_CANCELED',
-        message: `O título ${payable.code} está cancelado.`,
+
+    // M-01: apenas Financeiro ou Administrador ERP podem liquidar Contas a Pagar
+    if (actor.role !== UserRole.FINANCE_ANALYST && actor.role !== UserRole.ERP_ADMIN) {
+      throw new ForbiddenException({
+        code: 'ROLE_NOT_ALLOWED_FOR_PAYMENT',
+        message:
+          'Apenas Analista Financeiro (FINANCE_ANALYST) ou Administrador do ERP (ERP_ADMIN) pode efetuar pagamento de títulos em Contas a Pagar.',
       });
     }
 
-    const updated = await this.prisma.payable.update({
-      where: { id: payable.id },
-      data: {
-        status: PayableStatus.PAID,
-        paidAt: new Date(),
-        paidById: actorId,
-        paymentMethod: dto.paymentMethod,
-        paymentReference: dto.paymentReference.trim(),
-        notes: dto.notes?.trim() || payable.notes,
-      },
-      include: {
-        supplier: true,
-        purchaseOrder: true,
-        paidBy: true,
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const payable = await tx.payable.findFirst({
+        where: { OR: [{ id: idOrCode }, { code: idOrCode }] },
+        include: { purchaseOrder: true },
+      });
+      if (!payable) {
+        throw new NotFoundException(`Título a pagar "${idOrCode}" não encontrado.`);
+      }
+
+      // M-01 SoD: quem criou ou aprovou o pedido de compra não pode pagar o título AP resultante
+      if (
+        payable.purchaseOrder &&
+        (payable.purchaseOrder.buyerId === actor.id ||
+          payable.purchaseOrder.approvedById === actor.id)
+      ) {
+        throw new ForbiddenException({
+          code: 'SEGREGATION_OF_DUTIES_VIOLATION',
+          message:
+            'Violação de Segregação de Funções (SoD): o comprador ou aprovador do pedido de compra não pode efetuar o pagamento do título a pagar correspondente.',
+        });
+      }
+
+      if (payable.status === PayableStatus.PAID) {
+        throw new ConflictException({
+          code: 'PAYABLE_ALREADY_PAID',
+          message: `Pagamento duplicado bloqueado: o título ${payable.code} já foi pago.`,
+        });
+      }
+      if (payable.status === PayableStatus.CANCELED) {
+        throw new ConflictException({
+          code: 'PAYABLE_CANCELED',
+          message: `O título ${payable.code} está cancelado.`,
+        });
+      }
+
+      // A-02: trava condicional atômica evita pagamento duplo concorrente
+      const transition = await tx.payable.updateMany({
+        where: { id: payable.id, status: PayableStatus.OPEN },
+        data: {
+          status: PayableStatus.PAID,
+          paidAt: new Date(),
+          paidById: actor.id,
+          paymentMethod: dto.paymentMethod,
+          paymentReference: dto.paymentReference.trim(),
+          notes: dto.notes?.trim() || payable.notes,
+        },
+      });
+
+      if (transition.count !== 1) {
+        throw new ConflictException({
+          code: 'PAYABLE_ALREADY_PAID',
+          message: `Pagamento duplicado bloqueado: o título ${payable.code} já foi liquidado por outra solicitação.`,
+        });
+      }
+
+      const updated = await tx.payable.findUnique({
+        where: { id: payable.id },
+        include: {
+          supplier: true,
+          purchaseOrder: true,
+          paidBy: true,
+        },
+      });
+
+      return {
+        ...updated,
+        isOverdue: false,
+      };
     });
-
-    return {
-      ...updated,
-      isOverdue: false,
-    };
-  }
-
-  private async nextPurchaseOrderCode(): Promise<string> {
-    const rows = await this.prisma.purchaseOrder.findMany({ select: { code: true } });
-    let max = 2002;
-    for (const r of rows) {
-      const m = /^PO-(\d+)$/.exec(r.code);
-      if (m) {
-        const n = Number.parseInt(m[1], 10);
-        if (n > max) max = n;
-      }
-    }
-    return `PO-${max + 1}`;
-  }
-
-  private async nextPayableCode(): Promise<string> {
-    const rows = await this.prisma.payable.findMany({ select: { code: true } });
-    let max = 101;
-    for (const r of rows) {
-      const m = /^AP-(\d+)$/.exec(r.code);
-      if (m) {
-        const n = Number.parseInt(m[1], 10);
-        if (n > max) max = n;
-      }
-    }
-    return `AP-${String(max + 1).padStart(6, '0')}`;
   }
 }

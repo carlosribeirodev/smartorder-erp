@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { TicketPriority, TicketStatus } from '@prisma/client';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { TicketPriority, TicketStatus, UserRole } from '@prisma/client';
+import { nextSequenceValue } from '../common/utils/code-sequence';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   AddIncidentCommentDto,
@@ -7,16 +8,38 @@ import {
   UpdateIncidentStatusDto,
 } from './dto/incidents.dto';
 
+const INTERNAL_COMMENT_ROLES = new Set<UserRole>([
+  UserRole.SALES_MANAGER,
+  UserRole.FISCAL_ANALYST,
+  UserRole.FINANCE_ANALYST,
+  UserRole.BUYER_STOCK,
+  UserRole.ERP_ADMIN,
+]);
+
 @Injectable()
 export class IncidentsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listIncidents(filters?: {
-    status?: TicketStatus;
-    priority?: TicketPriority;
-    category?: string;
-    search?: string;
-  }) {
+  private filterVisibleComments(
+    comments: any[] | undefined,
+    viewer?: { id: string; role: UserRole },
+  ) {
+    if (!comments) return [];
+    if (!viewer || INTERNAL_COMMENT_ROLES.has(viewer.role)) {
+      return comments;
+    }
+    return comments.filter((c) => !c.internalOnly || c.authorId === viewer.id);
+  }
+
+  async listIncidents(
+    filters?: {
+      status?: TicketStatus;
+      priority?: TicketPriority;
+      category?: string;
+      search?: string;
+    },
+    viewer?: { id: string; role: UserRole },
+  ) {
     const allTickets = await this.prisma.supportTicket.findMany({
       include: {
         requester: true,
@@ -43,7 +66,12 @@ export class IncidentsService {
       orderBy: [{ code: 'asc' }],
     });
 
-    const filtered = allTickets.filter((t) => {
+    const sanitizedTickets = allTickets.map((t: any) => ({
+      ...t,
+      comments: this.filterVisibleComments(t.comments, viewer),
+    }));
+
+    const filtered = sanitizedTickets.filter((t) => {
       if (filters?.status && t.status !== filters.status) return false;
       if (filters?.priority && t.priority !== filters.priority) return false;
       if (filters?.category && t.category.toUpperCase() !== filters.category.toUpperCase()) return false;
@@ -83,7 +111,7 @@ export class IncidentsService {
     };
   }
 
-  async getIncident(idOrCode: string) {
+  async getIncident(idOrCode: string, viewer?: { id: string; role: UserRole }) {
     const ticket = await this.prisma.supportTicket.findFirst({
       where: {
         OR: [{ id: idOrCode }, { code: idOrCode }],
@@ -116,63 +144,73 @@ export class IncidentsService {
       throw new NotFoundException(`Chamado "${idOrCode}" não encontrado.`);
     }
 
-    return ticket;
+    return {
+      ...ticket,
+      comments: this.filterVisibleComments((ticket as any).comments, viewer),
+    };
   }
 
   async createIncident(dto: CreateIncidentDto & { requesterId: string }) {
-    const requester = await this.prisma.user.findUnique({ where: { id: dto.requesterId } });
-    if (!requester) {
-      throw new NotFoundException(`Solicitante "${dto.requesterId}" não encontrado.`);
-    }
-
-    let orderId: string | null = null;
-    if (dto.orderId) {
-      const order = await this.prisma.salesOrder.findFirst({
-        where: { OR: [{ id: dto.orderId }, { code: dto.orderId }] },
-      });
-      if (!order) {
-        throw new NotFoundException(`Pedido "${dto.orderId}" não encontrado.`);
+    return this.prisma.$transaction(async (tx) => {
+      const requester = await tx.user.findUnique({ where: { id: dto.requesterId } });
+      if (!requester) {
+        throw new NotFoundException(`Solicitante "${dto.requesterId}" não encontrado.`);
       }
-      orderId = order.id;
-    }
 
-    const code = await this.nextTicketCode();
+      let orderId: string | null = null;
+      if (dto.orderId) {
+        const order = await tx.salesOrder.findFirst({
+          where: { OR: [{ id: dto.orderId }, { code: dto.orderId }] },
+        });
+        if (!order) {
+          throw new NotFoundException(`Pedido "${dto.orderId}" não encontrado.`);
+        }
+        orderId = order.id;
+      }
 
-    return this.prisma.supportTicket.create({
-      data: {
-        code,
-        title: dto.title.trim(),
-        description: dto.description.trim(),
-        diagnosis: '',
-        priority: dto.priority ?? TicketPriority.MEDIUM,
-        category: (dto.category ?? 'GERAL').toUpperCase(),
-        status: TicketStatus.OPEN,
-        requesterId: requester.id,
-        orderId,
-        relatedEntityType: dto.relatedEntityType ?? (orderId ? 'SALES_ORDER' : null),
-        relatedEntityCode: dto.relatedEntityCode ?? null,
-        history: {
-          create: {
-            actorId: requester.id,
-            eventType: 'TICKET_CREATED',
-            fromStatus: null,
-            toStatus: TicketStatus.OPEN,
-            notes: `Chamado ${code} aberto por ${requester.name}.`,
+      const seq = await nextSequenceValue(tx, 'support_ticket_code_seq');
+      const code = `INC-${String(seq).padStart(3, '0')}`;
+
+      return tx.supportTicket.create({
+        data: {
+          code,
+          title: dto.title.trim(),
+          description: dto.description.trim(),
+          diagnosis: '',
+          priority: dto.priority ?? TicketPriority.MEDIUM,
+          category: (dto.category ?? 'GERAL').toUpperCase(),
+          status: TicketStatus.OPEN,
+          requesterId: requester.id,
+          orderId,
+          relatedEntityType: dto.relatedEntityType ?? (orderId ? 'SALES_ORDER' : null),
+          relatedEntityCode: dto.relatedEntityCode ?? null,
+          history: {
+            create: {
+              actorId: requester.id,
+              eventType: 'TICKET_CREATED',
+              fromStatus: null,
+              toStatus: TicketStatus.OPEN,
+              notes: `Chamado ${code} aberto por ${requester.name}.`,
+            },
           },
         },
-      },
-      include: {
-        requester: true,
-        assignee: true,
-        order: true,
-        attachments: true,
-        comments: { include: { author: true } },
-        history: { include: { actor: true }, orderBy: { createdAt: 'desc' } },
-      },
+        include: {
+          requester: true,
+          assignee: true,
+          order: true,
+          attachments: true,
+          comments: { include: { author: true } },
+          history: { include: { actor: true }, orderBy: { createdAt: 'desc' } },
+        },
+      });
     });
   }
 
-  async updateStatus(idOrCode: string, dto: UpdateIncidentStatusDto) {
+  async updateStatus(
+    idOrCode: string,
+    dto: UpdateIncidentStatusDto,
+    viewer?: { id: string; role: UserRole },
+  ) {
     const existing = await this.prisma.supportTicket.findFirst({
       where: { OR: [{ id: idOrCode }, { code: idOrCode }] },
     });
@@ -219,7 +257,10 @@ export class IncidentsService {
       },
     });
 
-    return updated;
+    return {
+      ...updated,
+      comments: this.filterVisibleComments((updated as any).comments, viewer),
+    };
   }
 
   async addComment(idOrCode: string, dto: AddIncidentCommentDto & { authorId: string }) {
@@ -235,39 +276,36 @@ export class IncidentsService {
       throw new NotFoundException(`Autor "${dto.authorId}" não encontrado.`);
     }
 
-    await this.prisma.ticketComment.create({
-      data: {
-        ticketId: existing.id,
-        authorId: author.id,
-        body: dto.body.trim(),
-        internalOnly: Boolean(dto.internalOnly),
-      },
-    });
-
-    await this.prisma.ticketHistory.create({
-      data: {
-        ticketId: existing.id,
-        actorId: author.id,
-        eventType: 'COMMENT_ADDED',
-        fromStatus: existing.status,
-        toStatus: existing.status,
-        notes: `${author.name} registrou um comentário${dto.internalOnly ? ' interno' : ''} no chamado ${existing.code}.`,
-      },
-    });
-
-    return this.getIncident(existing.id);
-  }
-
-  private async nextTicketCode(): Promise<string> {
-    const rows = await this.prisma.supportTicket.findMany({ select: { code: true } });
-    let max = 8;
-    for (const r of rows) {
-      const m = /^INC-(\d+)$/.exec(r.code);
-      if (m) {
-        const n = Number.parseInt(m[1], 10);
-        if (n > max) max = n;
-      }
+    // B-02: comentários internos restritos aos perfis operacionais/gerenciais
+    if (dto.internalOnly && !INTERNAL_COMMENT_ROLES.has(author.role)) {
+      throw new ForbiddenException({
+        code: 'INTERNAL_COMMENT_NOT_ALLOWED',
+        message: 'Apenas perfis operacionais internos ou gerenciais podem registrar comentários internos.',
+      });
     }
-    return `INC-${String(max + 1).padStart(3, '0')}`;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.ticketComment.create({
+        data: {
+          ticketId: existing.id,
+          authorId: author.id,
+          body: dto.body.trim(),
+          internalOnly: Boolean(dto.internalOnly),
+        },
+      });
+
+      await tx.ticketHistory.create({
+        data: {
+          ticketId: existing.id,
+          actorId: author.id,
+          eventType: 'COMMENT_ADDED',
+          fromStatus: existing.status,
+          toStatus: existing.status,
+          notes: `${author.name} registrou um comentário${dto.internalOnly ? ' interno' : ''} no chamado ${existing.code}.`,
+        },
+      });
+    });
+
+    return this.getIncident(existing.id, { id: author.id, role: author.role });
   }
 }

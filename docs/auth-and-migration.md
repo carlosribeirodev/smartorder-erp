@@ -17,8 +17,8 @@ O SmartOrder ERP utiliza autenticação no servidor exclusivamente por **perfis 
 | Criar pedido de venda (`POST /api/orders`) | `SALES_REP`, `SALES_MANAGER`, `ERP_ADMIN` | `salespersonId` fixado no usuário autenticado |
 | Aprovar/Rejeitar pedido de venda (`POST /api/orders/:id/decision`) | `SALES_MANAGER` | **SoD:** `approverId !== order.salespersonId` (tentativas bloqueadas gravam `APPROVAL_BLOCKED`) |
 | Emissão, edição fiscal e reprocessamento de NF-e simulada | `FISCAL_ANALYST`, `ERP_ADMIN` | — |
-| Gerar título em Contas a Receber | `FINANCE_ANALYST`, `FISCAL_ANALYST`, `SALES_MANAGER`, `ERP_ADMIN` | Proteção contra duplicidade |
-| Baixar título em Contas a Receber / Pagar Contas a Pagar | `FINANCE_ANALYST`, `SALES_MANAGER`, `ERP_ADMIN` | Proteção contra liquidação duplicada |
+| Gerar título em Contas a Receber | `FINANCE_ANALYST`, `FISCAL_ANALYST`, `ERP_ADMIN` | Proteção contra duplicidade |
+| Baixar título em Contas a Receber / Pagar Contas a Pagar | `FINANCE_ANALYST`, `ERP_ADMIN` | **SoD:** criador ou aprovador do pedido comercial/compra vinculado não pode liquidar/pagar o título resultante; trava contra baixa duplicada |
 | Cadastrar produtos / ajustar estoque / receber pedido de compra | `BUYER_STOCK`, `ERP_ADMIN` (produtos também `SALES_MANAGER`) | Impede estoque negativo ou abaixo do reservado |
 | Aprovar pedido de compra | `SALES_MANAGER`, `ERP_ADMIN` | **SoD:** `approverId !== purchaseOrder.buyerId` |
 | Publicar/retentar/reprocessar mensagens no Monitor de Integrações | `FISCAL_ANALYST`, `FINANCE_ANALYST`, `BUYER_STOCK`, `ERP_ADMIN` | Replay idempotente preservado |

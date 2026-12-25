@@ -50,6 +50,7 @@ export class InMemoryPrismaService {
   integrationLogs: any[] = [];
   scenarioStateRow: any = null;
   scenarioHistories: any[] = [];
+  sequences: Record<string, number> = {};
 
   constructor() {
     this.resetAndSeed();
@@ -902,6 +903,68 @@ export class InMemoryPrismaService {
       updatedAt: daysAgo(1),
     };
     this.scenarioHistories = [];
+    this.sequences = {
+      sales_order_code_seq: 1044,
+      invoice_number_seq: 102,
+      receivable_code_seq: 101,
+      purchase_order_code_seq: 2002,
+      payable_code_seq: 101,
+      integration_msg_code_seq: 105,
+      support_ticket_code_seq: 8,
+    };
+  }
+
+  private cloneState() {
+    return structuredClone({
+      users: this.users,
+      customers: this.customers,
+      salesOrders: this.salesOrders,
+      salesOrderItems: this.salesOrderItems,
+      orderHistories: this.orderHistories,
+      supportTickets: this.supportTickets,
+      ticketAttachments: this.ticketAttachments,
+      ticketComments: this.ticketComments,
+      ticketHistories: this.ticketHistories,
+      simulatedInvoices: this.simulatedInvoices,
+      invoiceAttempts: this.invoiceAttempts,
+      receivables: this.receivables,
+      products: this.products,
+      suppliers: this.suppliers,
+      inventoryBalances: this.inventoryBalances,
+      inventoryMovements: this.inventoryMovements,
+      purchaseOrders: this.purchaseOrders,
+      purchaseOrderItems: this.purchaseOrderItems,
+      payables: this.payables,
+      integrationMessages: this.integrationMessages,
+      integrationLogs: this.integrationLogs,
+      scenarioStateRow: this.scenarioStateRow,
+      scenarioHistories: this.scenarioHistories,
+    });
+  }
+
+  private restoreState(snap: ReturnType<InMemoryPrismaService['cloneState']>) {
+    Object.assign(this, snap);
+  }
+
+  async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> {
+    const snapshot = this.cloneState();
+    try {
+      return await fn(this);
+    } catch (err) {
+      this.restoreState(snapshot);
+      throw err;
+    }
+  }
+
+  async $queryRawUnsafe<T = any>(sql: string): Promise<T> {
+    const m = /nextval\('([a-z0-9_]+)'\)/i.exec(sql);
+    if (m) {
+      const seqName = m[1];
+      const next = (this.sequences[seqName] ?? 0) + 1;
+      this.sequences[seqName] = next;
+      return [{ val: next }] as unknown as T;
+    }
+    return [] as unknown as T;
   }
 
   private hydrateOrder(order: any, include?: any): any {
@@ -1110,10 +1173,26 @@ export class InMemoryPrismaService {
   inventoryBalance = {
     findUnique: async ({ where }: any) =>
       this.inventoryBalances.find((b) => b.productId === where.productId) ?? null,
+    create: async ({ data }: any) => {
+      const created = { id: nextId('bal'), updatedAt: new Date(), ...data };
+      this.inventoryBalances.push(created);
+      return created;
+    },
     update: async ({ where, data }: any) => {
       const b = this.inventoryBalances.find((x) => x.productId === where.productId);
       Object.assign(b, data, { updatedAt: new Date() });
       return b;
+    },
+    updateMany: async ({ where, data }: any) => {
+      let count = 0;
+      for (const b of this.inventoryBalances) {
+        if (where.productId !== undefined && b.productId !== where.productId) continue;
+        if (where.onHandQty !== undefined && b.onHandQty !== where.onHandQty) continue;
+        if (where.reservedQty !== undefined && b.reservedQty !== where.reservedQty) continue;
+        Object.assign(b, data, { updatedAt: new Date() });
+        count += 1;
+      }
+      return { count };
     },
     upsert: async ({ where, update, create }: any) => {
       const existing = this.inventoryBalances.find((x) => x.productId === where.productId);
@@ -1215,6 +1294,16 @@ export class InMemoryPrismaService {
       Object.assign(po, data, { updatedAt: new Date() });
       return this.hydratePO(po, include);
     },
+    updateMany: async ({ where, data }: any) => {
+      let count = 0;
+      for (const po of this.purchaseOrders) {
+        if (where.id !== undefined && po.id !== where.id) continue;
+        if (where.status !== undefined && po.status !== where.status) continue;
+        Object.assign(po, data, { updatedAt: new Date() });
+        count += 1;
+      }
+      return { count };
+    },
   };
 
   private hydratePayable(pay: any, include?: any): any {
@@ -1286,6 +1375,17 @@ export class InMemoryPrismaService {
       Object.assign(msg, data, { updatedAt: new Date() });
       return this.hydrateIntegrationMessage(msg, include);
     },
+    updateMany: async ({ where, data }: any) => {
+      let count = 0;
+      for (const m of this.integrationMessages) {
+        if (where.id !== undefined && m.id !== where.id) continue;
+        if (where.status !== undefined && m.status !== where.status) continue;
+        if (where.attemptCount !== undefined && m.attemptCount !== where.attemptCount) continue;
+        Object.assign(m, data, { updatedAt: new Date() });
+        count += 1;
+      }
+      return { count };
+    },
   };
 
   integrationLog = {
@@ -1336,6 +1436,10 @@ export class InMemoryPrismaService {
       if (select?.code) return this.payables.map((p) => ({ code: p.code }));
       return this.payables.map((p) => this.hydratePayable(p, include));
     },
+    findUnique: async ({ where, include }: any) => {
+      const found = this.payables.find((p) => (where.id && p.id === where.id) || (where.code && p.code === where.code));
+      return this.hydratePayable(found, include);
+    },
     findFirst: async ({ where, include }: any) => {
       const found = this.payables.find((p) =>
         where?.OR
@@ -1369,6 +1473,16 @@ export class InMemoryPrismaService {
       const row = this.payables.find((p) => p.id === where.id);
       Object.assign(row, data, { updatedAt: new Date() });
       return this.hydratePayable(row, include);
+    },
+    updateMany: async ({ where, data }: any) => {
+      let count = 0;
+      for (const p of this.payables) {
+        if (where.id !== undefined && p.id !== where.id) continue;
+        if (where.status !== undefined && p.status !== where.status) continue;
+        Object.assign(p, data, { updatedAt: new Date() });
+        count += 1;
+      }
+      return { count };
     },
   };
 
@@ -1452,6 +1566,16 @@ export class InMemoryPrismaService {
         });
       }
       return this.hydrateOrder(order, include);
+    },
+    updateMany: async ({ where, data }: any) => {
+      let count = 0;
+      for (const o of this.salesOrders) {
+        if (where.id !== undefined && o.id !== where.id) continue;
+        if (where.status !== undefined && o.status !== where.status) continue;
+        Object.assign(o, data, { updatedAt: new Date() });
+        count += 1;
+      }
+      return { count };
     },
   };
 
@@ -1631,7 +1755,9 @@ export class InMemoryPrismaService {
     },
     create: async ({ data }: any) => {
       if (this.simulatedInvoices.some((i) => i.orderId === data.orderId)) {
-        throw new Error('Unique constraint failed on SimulatedInvoice.orderId');
+        const err: any = new Error('Unique constraint failed on SimulatedInvoice.orderId');
+        err.code = 'P2002';
+        throw err;
       }
       const now = new Date();
       const { attempts, ...fields } = data;
@@ -1662,6 +1788,17 @@ export class InMemoryPrismaService {
       }
       return inv;
     },
+    updateMany: async ({ where, data }: any) => {
+      let count = 0;
+      for (const inv of this.simulatedInvoices) {
+        if (where.id !== undefined && inv.id !== where.id) continue;
+        if (where.status !== undefined && inv.status !== where.status) continue;
+        if (where.attemptCount !== undefined && inv.attemptCount !== where.attemptCount) continue;
+        Object.assign(inv, data, { updatedAt: new Date() });
+        count += 1;
+      }
+      return { count };
+    },
   };
 
   invoiceAttempt = {
@@ -1669,12 +1806,21 @@ export class InMemoryPrismaService {
       this.invoiceAttempts.find(
         (a) => a.invoiceId === where.invoiceId && a.idempotencyKey === where.idempotencyKey,
       ) ?? null,
+    create: async ({ data }: any) => {
+      const row = { id: nextId('att'), createdAt: new Date(), ...data };
+      this.invoiceAttempts.push(row);
+      return row;
+    },
   };
 
   receivable = {
     findMany: async ({ include, select }: any = {}) => {
       if (select?.code) return this.receivables.map((r) => ({ code: r.code }));
       return this.receivables.map((r) => this.hydrateReceivable(r, include));
+    },
+    findUnique: async ({ where, include }: any) => {
+      const found = this.receivables.find((r) => (where.id && r.id === where.id) || (where.code && r.code === where.code));
+      return this.hydrateReceivable(found, include);
     },
     findFirst: async ({ where, include }: any) => {
       const found = this.receivables.find((r) => {
@@ -1701,7 +1847,9 @@ export class InMemoryPrismaService {
             r.idempotencyKey === data.idempotencyKey,
         )
       ) {
-        throw new Error('Unique constraint failed on Receivable');
+        const err: any = new Error('Unique constraint failed on Receivable');
+        err.code = 'P2002';
+        throw err;
       }
       const now = new Date();
       const rec = { id: nextId('rec'), createdAt: now, updatedAt: now, ...data };
@@ -1713,6 +1861,16 @@ export class InMemoryPrismaService {
       if (!rec) throw new Error('Receivable not found');
       Object.assign(rec, data, { updatedAt: new Date() });
       return this.hydrateReceivable(rec, include);
+    },
+    updateMany: async ({ where, data }: any) => {
+      let count = 0;
+      for (const r of this.receivables) {
+        if (where.id !== undefined && r.id !== where.id) continue;
+        if (where.status !== undefined && r.status !== where.status) continue;
+        Object.assign(r, data, { updatedAt: new Date() });
+        count += 1;
+      }
+      return { count };
     },
   };
 }

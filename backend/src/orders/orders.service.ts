@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { OrderStatus } from '@prisma/client';
 import { ERP_RULES } from '../common/constants/erp-rules';
+import { nextSequenceValue } from '../common/utils/code-sequence';
 import {
   calculateOrderPricing,
   formatBpsAsPercent,
@@ -134,67 +135,70 @@ export class OrdersService {
     const computedSubtotalCents = normalizedItems.reduce((sum, item) => sum + item.lineTotalCents, 0);
     const pricing = calculateOrderPricing(computedSubtotalCents, dto.discountBps);
     const policy = evaluateOrderApprovalPolicy(dto.discountBps);
-    const code = await this.generateNextOrderCode();
 
-    // Reserva saldo de estoque para SKUs existentes no catálogo de produtos
-    await this.inventoryService.reserveForOrder(
-      normalizedItems.map((i) => ({ sku: i.sku, quantity: i.quantity })),
-      code,
-      salesperson.id,
-    );
+    return this.prisma.$transaction(async (tx) => {
+      const seq = await nextSequenceValue(tx, 'sales_order_code_seq');
+      const code = `SO-${seq}`;
 
-    const now = new Date();
-    const created = await this.prisma.salesOrder.create({
-      data: {
+      // Reserva atômica de todos os itens na mesma transação da criação do pedido (A-02)
+      await this.inventoryService.reserveForOrder(
+        normalizedItems.map((i) => ({ sku: i.sku, quantity: i.quantity })),
         code,
-        customerId: customer.id,
-        salespersonId: salesperson.id,
-        subtotalCents: pricing.subtotalCents,
-        discountBps: pricing.discountBps,
-        discountAmountCents: pricing.discountAmountCents,
-        totalCents: pricing.totalCents,
-        status: policy.initialStatus,
-        approvalRequired: policy.approvalRequired,
-        approvedAt: policy.approvalRequired ? null : now,
-        decisionNotes: policy.approvalRequired ? null : policy.reason,
-        defaultCfop,
-        defaultNcm,
-        defaultTaxRateBps,
-        paymentTermDays: dto.paymentTermDays ?? 30,
-        items: {
-          create: normalizedItems,
-        },
-        history: {
-          create: {
-            actorId: salesperson.id,
-            eventType: 'ORDER_CREATED',
-            fromStatus: null,
-            toStatus: policy.initialStatus,
-            notes: `Pedido ${code} criado por ${salesperson.name} (${formatBrlFromCents(pricing.subtotalCents)}, desconto ${pricing.discountBps} bps / ${formatBpsAsPercent(pricing.discountBps)}, total ${formatBrlFromCents(pricing.totalCents)}). ${policy.reason}`,
-            metadata: {
-              subtotalCents: pricing.subtotalCents,
-              discountBps: pricing.discountBps,
-              discountAmountCents: pricing.discountAmountCents,
-              totalCents: pricing.totalCents,
-              thresholdBps: ERP_RULES.AUTO_APPROVAL_MAX_DISCOUNT_BPS,
-              autoApproved: !policy.approvalRequired,
+        salesperson.id,
+        tx,
+      );
+
+      const now = new Date();
+      return tx.salesOrder.create({
+        data: {
+          code,
+          customerId: customer.id,
+          salespersonId: salesperson.id,
+          subtotalCents: pricing.subtotalCents,
+          discountBps: pricing.discountBps,
+          discountAmountCents: pricing.discountAmountCents,
+          totalCents: pricing.totalCents,
+          status: policy.initialStatus,
+          approvalRequired: policy.approvalRequired,
+          approvedAt: policy.approvalRequired ? null : now,
+          decisionNotes: policy.approvalRequired ? null : policy.reason,
+          defaultCfop,
+          defaultNcm,
+          defaultTaxRateBps,
+          paymentTermDays: dto.paymentTermDays ?? 30,
+          items: {
+            create: normalizedItems,
+          },
+          history: {
+            create: {
+              actorId: salesperson.id,
+              eventType: 'ORDER_CREATED',
+              fromStatus: null,
+              toStatus: policy.initialStatus,
+              notes: `Pedido ${code} criado por ${salesperson.name} (${formatBrlFromCents(pricing.subtotalCents)}, desconto ${pricing.discountBps} bps / ${formatBpsAsPercent(pricing.discountBps)}, total ${formatBrlFromCents(pricing.totalCents)}). ${policy.reason}`,
+              metadata: {
+                subtotalCents: pricing.subtotalCents,
+                discountBps: pricing.discountBps,
+                discountAmountCents: pricing.discountAmountCents,
+                totalCents: pricing.totalCents,
+                thresholdBps: ERP_RULES.AUTO_APPROVAL_MAX_DISCOUNT_BPS,
+                autoApproved: !policy.approvalRequired,
+              },
             },
           },
         },
-      },
-      include: {
-        customer: true,
-        salesperson: true,
-        approvedBy: true,
-        items: true,
-        history: {
-          include: { actor: true },
-          orderBy: { createdAt: 'desc' },
+        include: {
+          customer: true,
+          salesperson: true,
+          approvedBy: true,
+          items: true,
+          history: {
+            include: { actor: true },
+            orderBy: { createdAt: 'desc' },
+          },
         },
-      },
+      });
     });
-
-    return created;
   }
 
   async decideOrder(idOrCode: string, dto: DecideOrderDto & { approverId: string }) {
@@ -204,6 +208,7 @@ export class OrdersService {
       },
       include: {
         salesperson: true,
+        items: true,
       },
     });
 
@@ -224,7 +229,7 @@ export class OrdersService {
     });
 
     if (!validation.allowed) {
-      // Registra tentativa bloqueada de segregação de funções ou perfil para trilha de auditoria didática
+      // Grava tentativa bloqueada fora da transação de mutação para preservar trilha de auditoria
       if (validation.httpStatus === 403) {
         await this.prisma.orderHistory.create({
           data: {
@@ -261,64 +266,72 @@ export class OrdersService {
         : `Pedido ${order.code} rejeitado por ${approver.name} (gerente distinto do vendedor ${order.salesperson.name}).`;
     const notes = dto.notes?.trim() ? dto.notes.trim() : defaultNote;
 
-    const updated = await this.prisma.salesOrder.update({
-      where: { id: order.id },
-      data: {
-        status: nextStatus,
-        approvedById: approver.id,
-        approvedAt: new Date(),
-        decisionNotes: notes,
-        history: {
-          create: {
-            actorId: approver.id,
-            eventType: dto.decision === 'APPROVE' ? 'ORDER_APPROVED' : 'ORDER_REJECTED',
-            fromStatus: order.status,
-            toStatus: nextStatus,
-            notes,
-            metadata: {
-              decision: dto.decision,
-              approverId: approver.id,
-              approverName: approver.name,
-              salespersonId: order.salespersonId,
-              segregationOfDutiesValidated: true,
-            },
+    return this.prisma.$transaction(async (tx) => {
+      // Trava condicional atômica: somente uma requisição concorrente pode transicionar de PENDING_APPROVAL (A-02)
+      const transition = await tx.salesOrder.updateMany({
+        where: {
+          id: order.id,
+          status: OrderStatus.PENDING_APPROVAL,
+        },
+        data: {
+          status: nextStatus,
+          approvedById: approver.id,
+          approvedAt: new Date(),
+          decisionNotes: notes,
+        },
+      });
+
+      if (transition.count !== 1) {
+        throw new ConflictException({
+          code: 'ORDER_NOT_PENDING_APPROVAL',
+          message: `O pedido ${order.code} já recebeu decisão em outra solicitação.`,
+        });
+      }
+
+      await tx.orderHistory.create({
+        data: {
+          orderId: order.id,
+          actorId: approver.id,
+          eventType: dto.decision === 'APPROVE' ? 'ORDER_APPROVED' : 'ORDER_REJECTED',
+          fromStatus: OrderStatus.PENDING_APPROVAL,
+          toStatus: nextStatus,
+          notes,
+          metadata: {
+            decision: dto.decision,
+            approverId: approver.id,
+            approverName: approver.name,
+            salespersonId: order.salespersonId,
+            segregationOfDutiesValidated: true,
           },
         },
-      },
-      include: {
-        customer: true,
-        salesperson: true,
-        approvedBy: true,
-        items: true,
-        invoice: true,
-        receivable: true,
-        tickets: true,
-        history: {
-          include: { actor: true },
-          orderBy: { createdAt: 'desc' },
-        },
-      },
-    });
+      });
 
-    return updated;
-  }
-
-  private async generateNextOrderCode(): Promise<string> {
-    const existing = await this.prisma.salesOrder.findMany({
-      select: { code: true },
-    });
-
-    let maxNum = 1044;
-    for (const row of existing) {
-      const match = /^SO-(\d+)$/.exec(row.code);
-      if (match) {
-        const parsed = Number.parseInt(match[1], 10);
-        if (parsed > maxNum) {
-          maxNum = parsed;
-        }
+      // A-01: ao rejeitar o pedido, libera atomicamente o estoque reservado
+      if (dto.decision === 'REJECT' && order.items && order.items.length > 0) {
+        await this.inventoryService.releaseReservationForOrder(
+          order.items.map((i: any) => ({ sku: i.sku, quantity: i.quantity })),
+          order.code,
+          approver.id,
+          tx,
+        );
       }
-    }
 
-    return `SO-${maxNum + 1}`;
+      return tx.salesOrder.findUnique({
+        where: { id: order.id },
+        include: {
+          customer: true,
+          salesperson: true,
+          approvedBy: true,
+          items: true,
+          invoice: true,
+          receivable: true,
+          tickets: true,
+          history: {
+            include: { actor: true },
+            orderBy: { createdAt: 'desc' },
+          },
+        },
+      });
+    });
   }
 }

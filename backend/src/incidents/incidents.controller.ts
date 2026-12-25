@@ -14,17 +14,21 @@ export class IncidentsController {
 
   @Get()
   listIncidents(
+    @CurrentUser() user: AuthenticatedUser,
     @Query('status') status?: TicketStatus,
     @Query('priority') priority?: TicketPriority,
     @Query('category') category?: string,
     @Query('search') search?: string,
   ) {
-    return this.incidentsService.listIncidents({ status, priority, category, search });
+    return this.incidentsService.listIncidents(
+      { status, priority, category, search },
+      { id: user.id, role: user.role },
+    );
   }
 
   @Get(':idOrCode')
-  getIncident(@Param('idOrCode') idOrCode: string) {
-    return this.incidentsService.getIncident(idOrCode);
+  getIncident(@CurrentUser() user: AuthenticatedUser, @Param('idOrCode') idOrCode: string) {
+    return this.incidentsService.getIncident(idOrCode, { id: user.id, role: user.role });
   }
 
   @Post()
@@ -41,10 +45,14 @@ export class IncidentsController {
     @Param('idOrCode') idOrCode: string,
     @Body() dto: UpdateIncidentStatusDto,
   ) {
-    return this.incidentsService.updateStatus(idOrCode, {
-      ...dto,
-      actorId: user.id,
-    });
+    return this.incidentsService.updateStatus(
+      idOrCode,
+      {
+        ...dto,
+        actorId: user.id,
+      },
+      { id: user.id, role: user.role },
+    );
   }
 
   @Post(':idOrCode/comments')

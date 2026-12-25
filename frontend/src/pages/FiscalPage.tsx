@@ -109,6 +109,8 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
       const res = await api.reprocessInvoice(selectedInvoice.number, {
         cfop,
         ncm,
+        customerTaxId,
+        customerStateRegistration: customerIe,
       });
       await onRefreshAll();
       setFeedback({

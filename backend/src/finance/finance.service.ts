@@ -4,7 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InvoiceStatus, ReceivableStatus, UserRole } from '@prisma/client';
+import { InvoiceStatus, Prisma, ReceivableStatus, UserRole } from '@prisma/client';
+import { nextSequenceValue } from '../common/utils/code-sequence';
 import { formatBrlFromCents } from '../common/utils/money';
 import { PrismaService } from '../prisma/prisma.service';
 import { GenerateReceivableDto, SettleReceivableDto } from './dto/finance.dto';
@@ -16,6 +17,8 @@ const FINANCIAL_HISTORY_EVENTS = [
   'RECEIVABLE_SETTLED',
   'RECEIVABLE_CANCELED',
 ];
+
+type DbClient = Prisma.TransactionClient | PrismaService;
 
 @Injectable()
 export class FinanceService {
@@ -120,22 +123,17 @@ export class FinanceService {
     };
   }
 
-  /**
-   * Gera um título em Contas a Receber a partir de uma NF-e simulada autorizada.
-   * Implementa prevenção de duplicidade em duas camadas:
-   * 1) Se chamado com a mesma idempotencyKey ou em modo idempotente (auto-geração fiscal),
-   *    retorna o título existente sinalizando duplicatePrevented=true.
-   * 2) Se chamado manualmente com tentativa duplicada sem chave coincidente, retorna 409 Conflict
-   *    e registra o bloqueio no histórico do pedido.
-   */
-  async ensureReceivableForAuthorizedInvoice(params: {
-    invoiceId: string;
-    actorId: string;
-    idempotencyKey?: string;
-    dueDateOverride?: Date;
-    strictDuplicateReject?: boolean;
-  }) {
-    const invoice = await this.prisma.simulatedInvoice.findUnique({
+  async ensureReceivableForAuthorizedInvoice(
+    params: {
+      invoiceId: string;
+      actorId: string;
+      idempotencyKey?: string;
+      dueDateOverride?: Date;
+      strictDuplicateReject?: boolean;
+    },
+    db: DbClient = this.prisma,
+  ) {
+    const invoice = await db.simulatedInvoice.findUnique({
       where: { id: params.invoiceId },
       include: {
         order: true,
@@ -155,7 +153,7 @@ export class FinanceService {
 
     const effectiveKey = params.idempotencyKey?.trim() || `receivable-${invoice.id}`;
 
-    const existing = await this.prisma.receivable.findFirst({
+    const existing = await db.receivable.findFirst({
       where: {
         OR: [
           { invoiceId: invoice.id },
@@ -174,7 +172,9 @@ export class FinanceService {
     if (existing) {
       const sameIdempotencyKey = existing.idempotencyKey === effectiveKey;
 
-      await this.prisma.orderHistory.create({
+      // Grava evento de prevenção de duplicidade fora de transação rejeitada (quando chamado manualmente com 409)
+      const historyDb = params.strictDuplicateReject && !sameIdempotencyKey ? this.prisma : db;
+      await historyDb.orderHistory.create({
         data: {
           orderId: invoice.orderId,
           actorId: params.actorId,
@@ -214,9 +214,10 @@ export class FinanceService {
 
     const issueDate = invoice.authorizedAt ?? new Date();
     const dueDate = params.dueDateOverride ?? computeDueDate(issueDate, invoice.order.paymentTermDays);
-    const code = await this.generateNextReceivableCode();
+    const seq = await nextSequenceValue(db, 'receivable_code_seq');
+    const code = `AR-${String(seq).padStart(6, '0')}`;
 
-    const created = await this.prisma.receivable.create({
+    const created = await db.receivable.create({
       data: {
         code,
         orderId: invoice.orderId,
@@ -237,7 +238,7 @@ export class FinanceService {
       },
     });
 
-    await this.prisma.orderHistory.create({
+    await db.orderHistory.create({
       data: {
         orderId: invoice.orderId,
         actorId: params.actorId,
@@ -273,120 +274,132 @@ export class FinanceService {
     }
 
     const dueDateOverride = dto.dueDate ? new Date(dto.dueDate) : undefined;
-    return this.ensureReceivableForAuthorizedInvoice({
-      invoiceId: dto.invoiceId,
-      actorId: dto.actorId,
-      idempotencyKey: dto.idempotencyKey,
-      dueDateOverride,
-      strictDuplicateReject: true,
-    });
+    return this.prisma.$transaction((tx) =>
+      this.ensureReceivableForAuthorizedInvoice(
+        {
+          invoiceId: dto.invoiceId,
+          actorId: dto.actorId,
+          idempotencyKey: dto.idempotencyKey,
+          dueDateOverride,
+          strictDuplicateReject: true,
+        },
+        tx,
+      ),
+    );
   }
 
   async settleReceivable(idOrCode: string, dto: SettleReceivableDto & { actorId: string }) {
-    const receivable = await this.prisma.receivable.findFirst({
-      where: {
-        OR: [{ id: idOrCode }, { code: idOrCode }],
-      },
-      include: {
-        order: true,
-        invoice: true,
-      },
-    });
-
-    if (!receivable) {
-      throw new NotFoundException(`Título financeiro "${idOrCode}" não encontrado.`);
-    }
-
     const actor = await this.prisma.user.findUnique({ where: { id: dto.actorId } });
     if (!actor) {
       throw new NotFoundException(`Usuário "${dto.actorId}" não encontrado.`);
     }
 
-    if (
-      actor.role !== UserRole.FINANCE_ANALYST &&
-      actor.role !== UserRole.SALES_MANAGER &&
-      actor.role !== UserRole.ERP_ADMIN
-    ) {
+    // M-01: Separação estrita entre Comercial e Financeiro
+    if (actor.role !== UserRole.FINANCE_ANALYST && actor.role !== UserRole.ERP_ADMIN) {
       throw new ForbiddenException({
         code: 'ROLE_NOT_ALLOWED_FOR_SETTLEMENT',
         message:
-          'Apenas Analista Financeiro (FINANCE_ANALYST), Gerente Comercial ou Administrador do ERP pode registrar baixa de títulos.',
+          'Apenas Analista Financeiro (FINANCE_ANALYST) ou Administrador do ERP (ERP_ADMIN) pode registrar baixa de títulos em Contas a Receber.',
       });
     }
 
-    if (receivable.status === ReceivableStatus.SETTLED) {
-      throw new ConflictException({
-        code: 'RECEIVABLE_ALREADY_SETTLED',
-        message: `Baixa duplicada bloqueada: o título ${receivable.code} já foi baixado em ${receivable.settledAt?.toISOString().slice(0, 10) ?? 'data anterior'}.`,
+    return this.prisma.$transaction(async (tx) => {
+      const receivable = await tx.receivable.findFirst({
+        where: {
+          OR: [{ id: idOrCode }, { code: idOrCode }],
+        },
+        include: {
+          order: true,
+          invoice: true,
+        },
       });
-    }
 
-    if (receivable.status === ReceivableStatus.CANCELED) {
-      throw new ConflictException({
-        code: 'RECEIVABLE_CANCELED',
-        message: `O título ${receivable.code} está cancelado e não pode ser baixado.`,
-      });
-    }
+      if (!receivable) {
+        throw new NotFoundException(`Título financeiro "${idOrCode}" não encontrado.`);
+      }
 
-    const settledAt = new Date();
-    const updated = await this.prisma.receivable.update({
-      where: { id: receivable.id },
-      data: {
-        status: ReceivableStatus.SETTLED,
-        settledAt,
-        settledById: actor.id,
-        paymentMethod: dto.paymentMethod,
-        paymentReference: dto.paymentReference.trim(),
-        notes: dto.notes?.trim() || receivable.notes,
-      },
-      include: {
-        customer: true,
-        order: true,
-        invoice: true,
-        settledBy: true,
-      },
-    });
+      // M-01 SoD: quem criou ou aprovou o pedido comercial não pode liquidar o título financeiro correspondente
+      if (
+        receivable.order.salespersonId === actor.id ||
+        receivable.order.approvedById === actor.id
+      ) {
+        throw new ForbiddenException({
+          code: 'SEGREGATION_OF_DUTIES_VIOLATION',
+          message:
+            'Violação de Segregação de Funções (SoD): o responsável pela criação ou aprovação comercial do pedido não pode dar baixa no título financeiro correspondente.',
+        });
+      }
 
-    await this.prisma.orderHistory.create({
-      data: {
-        orderId: receivable.orderId,
-        actorId: actor.id,
-        eventType: 'RECEIVABLE_SETTLED',
-        fromStatus: receivable.order.status,
-        toStatus: receivable.order.status,
-        notes: `Título ${receivable.code} baixado por ${actor.name} via ${dto.paymentMethod} (ref.: ${dto.paymentReference.trim()}), valor ${formatBrlFromCents(receivable.amountCents)}.`,
-        metadata: {
-          receivableCode: receivable.code,
-          invoiceNumber: receivable.invoice.number,
+      if (receivable.status === ReceivableStatus.SETTLED) {
+        throw new ConflictException({
+          code: 'RECEIVABLE_ALREADY_SETTLED',
+          message: `Baixa duplicada bloqueada: o título ${receivable.code} já foi baixado em ${receivable.settledAt?.toISOString().slice(0, 10) ?? 'data anterior'}.`,
+        });
+      }
+
+      if (receivable.status === ReceivableStatus.CANCELED) {
+        throw new ConflictException({
+          code: 'RECEIVABLE_CANCELED',
+          message: `O título ${receivable.code} está cancelado e não pode ser baixado.`,
+        });
+      }
+
+      const settledAt = new Date();
+      // A-02: trava condicional atômica evita baixa dupla concorrente
+      const transition = await tx.receivable.updateMany({
+        where: {
+          id: receivable.id,
+          status: ReceivableStatus.OPEN,
+        },
+        data: {
+          status: ReceivableStatus.SETTLED,
+          settledAt,
+          settledById: actor.id,
           paymentMethod: dto.paymentMethod,
           paymentReference: dto.paymentReference.trim(),
-          amountCents: receivable.amountCents,
+          notes: dto.notes?.trim() || receivable.notes,
         },
-      },
-    });
+      });
 
-    return {
-      ...updated,
-      isOverdue: false,
-    };
-  }
-
-  private async generateNextReceivableCode(): Promise<string> {
-    const existing = await this.prisma.receivable.findMany({
-      select: { code: true },
-    });
-
-    let maxNum = 101;
-    for (const row of existing) {
-      const match = /^AR-(\d+)$/.exec(row.code);
-      if (match) {
-        const parsed = Number.parseInt(match[1], 10);
-        if (parsed > maxNum) {
-          maxNum = parsed;
-        }
+      if (transition.count !== 1) {
+        throw new ConflictException({
+          code: 'RECEIVABLE_ALREADY_SETTLED',
+          message: `Baixa duplicada bloqueada: o título ${receivable.code} já foi liquidado por outra solicitação.`,
+        });
       }
-    }
 
-    return `AR-${String(maxNum + 1).padStart(6, '0')}`;
+      await tx.orderHistory.create({
+        data: {
+          orderId: receivable.orderId,
+          actorId: actor.id,
+          eventType: 'RECEIVABLE_SETTLED',
+          fromStatus: receivable.order.status,
+          toStatus: receivable.order.status,
+          notes: `Título ${receivable.code} baixado por ${actor.name} via ${dto.paymentMethod} (ref.: ${dto.paymentReference.trim()}), valor ${formatBrlFromCents(receivable.amountCents)}.`,
+          metadata: {
+            receivableCode: receivable.code,
+            invoiceNumber: receivable.invoice.number,
+            paymentMethod: dto.paymentMethod,
+            paymentReference: dto.paymentReference.trim(),
+            amountCents: receivable.amountCents,
+          },
+        },
+      });
+
+      const updated = await tx.receivable.findUnique({
+        where: { id: receivable.id },
+        include: {
+          customer: true,
+          order: true,
+          invoice: true,
+          settledBy: true,
+        },
+      });
+
+      return {
+        ...updated,
+        isOverdue: false,
+      };
+    });
   }
 }

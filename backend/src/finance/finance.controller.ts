@@ -18,7 +18,7 @@ export class FinanceController {
     return this.financeService.getReceivable(idOrCode);
   }
 
-  @Roles(UserRole.FINANCE_ANALYST, UserRole.FISCAL_ANALYST, UserRole.SALES_MANAGER, UserRole.ERP_ADMIN)
+  @Roles(UserRole.FINANCE_ANALYST, UserRole.FISCAL_ANALYST, UserRole.ERP_ADMIN)
   @Post('generate')
   generateReceivable(
     @CurrentUser() user: AuthenticatedUser,
@@ -30,7 +30,7 @@ export class FinanceController {
     });
   }
 
-  @Roles(UserRole.FINANCE_ANALYST, UserRole.SALES_MANAGER, UserRole.ERP_ADMIN)
+  @Roles(UserRole.FINANCE_ANALYST, UserRole.ERP_ADMIN)
   @Post(':idOrCode/settle')
   settleReceivable(
     @CurrentUser() user: AuthenticatedUser,

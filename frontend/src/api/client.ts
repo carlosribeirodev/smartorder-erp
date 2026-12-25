@@ -196,7 +196,13 @@ export const api = {
     ),
   reprocessInvoice: (
     idOrNumber: string,
-    body: { idempotencyKey?: string; cfop?: string; ncm?: string },
+    body: {
+      idempotencyKey?: string;
+      cfop?: string;
+      ncm?: string;
+      customerTaxId?: string;
+      customerStateRegistration?: string;
+    },
   ) =>
     request<{
       simulationDisclaimer: string;
