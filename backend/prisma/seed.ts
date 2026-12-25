@@ -5,6 +5,7 @@ import {
   ReceivableStatus,
   UserRole,
 } from '@prisma/client';
+import { hashPassword } from '../src/auth/password.util';
 import { ensureServiceDeskTickets } from './seed-service-desk';
 
 const prisma = new PrismaClient();
@@ -45,20 +46,48 @@ async function main() {
       name: 'Rafael Oliveira',
       email: 'rafael.oliveira@smartdistribuidora.example',
       role: UserRole.FINANCE_ANALYST,
-      department: 'Financeiro / Contas a Receber',
+      department: 'Financeiro / Contas a Receber e Pagar',
+    },
+    {
+      id: 'user-lucas',
+      name: 'Lucas Almeida',
+      email: 'lucas.almeida@smartdistribuidora.example',
+      role: UserRole.BUYER_STOCK,
+      department: 'Suprimentos / Compras e Estoque',
+    },
+    {
+      id: 'user-patricia',
+      name: 'Patrícia Nogueira',
+      email: 'patricia.nogueira@smartdistribuidora.example',
+      role: UserRole.ERP_ADMIN,
+      department: 'Administração do ERP / Operações',
     },
   ];
 
+  const bootstrapPassword = process.env.AUTH_BOOTSTRAP_PASSWORD?.trim();
+  const initialPasswordHash = bootstrapPassword ? hashPassword(bootstrapPassword) : null;
+
   for (const user of users) {
-    await prisma.user.upsert({
-      where: { id: user.id },
-      update: {
-        name: user.name,
-        role: user.role,
-        department: user.department,
-      },
-      create: user,
-    });
+    const existingUser = await prisma.user.findUnique({ where: { id: user.id } });
+    if (existingUser) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          name: user.name,
+          role: user.role,
+          department: user.department,
+          // Preserva senha existente; só inicializa se ainda estiver nula (migração de instalação antiga)
+          ...(existingUser.passwordHash ? {} : initialPasswordHash ? { passwordHash: initialPasswordHash } : {}),
+        },
+      });
+    } else {
+      await prisma.user.create({
+        data: {
+          ...user,
+          passwordHash: initialPasswordHash,
+        },
+      });
+    }
   }
 
   // 2. Clientes fictícios da SmartDistribuidora (CNPJs fictícios para fins didáticos)

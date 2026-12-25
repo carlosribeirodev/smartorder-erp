@@ -1,4 +1,10 @@
-export type UserRole = 'SALES_REP' | 'SALES_MANAGER' | 'FISCAL_ANALYST' | 'FINANCE_ANALYST';
+export type UserRole =
+  | 'SALES_REP'
+  | 'SALES_MANAGER'
+  | 'FISCAL_ANALYST'
+  | 'FINANCE_ANALYST'
+  | 'BUYER_STOCK'
+  | 'ERP_ADMIN';
 export type OrderStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
 export type InvoiceStatus = 'REJECTED' | 'AUTHORIZED';
 export type ReceivableStatus = 'OPEN' | 'SETTLED' | 'CANCELED';

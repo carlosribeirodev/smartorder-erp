@@ -266,7 +266,7 @@ export class FinanceService {
     };
   }
 
-  async generateReceivableManual(dto: GenerateReceivableDto) {
+  async generateReceivableManual(dto: GenerateReceivableDto & { actorId: string }) {
     const actor = await this.prisma.user.findUnique({ where: { id: dto.actorId } });
     if (!actor) {
       throw new NotFoundException(`Usuário "${dto.actorId}" não encontrado.`);
@@ -282,7 +282,7 @@ export class FinanceService {
     });
   }
 
-  async settleReceivable(idOrCode: string, dto: SettleReceivableDto) {
+  async settleReceivable(idOrCode: string, dto: SettleReceivableDto & { actorId: string }) {
     const receivable = await this.prisma.receivable.findFirst({
       where: {
         OR: [{ id: idOrCode }, { code: idOrCode }],
@@ -302,11 +302,15 @@ export class FinanceService {
       throw new NotFoundException(`Usuário "${dto.actorId}" não encontrado.`);
     }
 
-    if (actor.role !== UserRole.FINANCE_ANALYST && actor.role !== UserRole.SALES_MANAGER) {
+    if (
+      actor.role !== UserRole.FINANCE_ANALYST &&
+      actor.role !== UserRole.SALES_MANAGER &&
+      actor.role !== UserRole.ERP_ADMIN
+    ) {
       throw new ForbiddenException({
         code: 'ROLE_NOT_ALLOWED_FOR_SETTLEMENT',
         message:
-          'Apenas Analista Financeiro (FINANCE_ANALYST) ou Gerente Comercial pode registrar baixa de títulos.',
+          'Apenas Analista Financeiro (FINANCE_ANALYST), Gerente Comercial ou Administrador do ERP pode registrar baixa de títulos.',
       });
     }
 

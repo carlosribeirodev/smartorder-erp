@@ -83,7 +83,7 @@ export class FiscalService {
     };
   }
 
-  async issueForOrder(orderIdOrCode: string, dto: IssueInvoiceDto) {
+  async issueForOrder(orderIdOrCode: string, dto: IssueInvoiceDto & { actorId: string }) {
     const order = await this.prisma.salesOrder.findFirst({
       where: {
         OR: [{ id: orderIdOrCode }, { code: orderIdOrCode }],
@@ -308,7 +308,7 @@ export class FiscalService {
     };
   }
 
-  async updateFiscalData(idOrNumber: string, dto: UpdateFiscalDataDto) {
+  async updateFiscalData(idOrNumber: string, dto: UpdateFiscalDataDto & { actorId: string }) {
     const invoice = await this.prisma.simulatedInvoice.findFirst({
       where: {
         OR: [{ id: idOrNumber }, { number: idOrNumber }],
@@ -378,7 +378,7 @@ export class FiscalService {
     };
   }
 
-  async reprocessInvoice(idOrNumber: string, dto: ReprocessInvoiceDto) {
+  async reprocessInvoice(idOrNumber: string, dto: ReprocessInvoiceDto & { actorId: string }) {
     const invoice = await this.prisma.simulatedInvoice.findFirst({
       where: {
         OR: [{ id: idOrNumber }, { number: idOrNumber }],

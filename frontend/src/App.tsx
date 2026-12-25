@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api } from './api/client';
+import { ApiError, api } from './api/client';
 import type { NavTab } from './components/DocumentFlow';
 import { Layout } from './components/Layout';
 import { DashboardPage } from './pages/DashboardPage';
 import { FinancePage } from './pages/FinancePage';
 import { FiscalPage } from './pages/FiscalPage';
+import { LoginPage } from './pages/LoginPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { ServiceDeskPage } from './pages/ServiceDeskPage';
 import type {
@@ -17,18 +18,27 @@ import type {
 } from './types/erp';
 
 export const App: React.FC = () => {
+  const [authChecked, setAuthChecked] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [focusCode, setFocusCode] = useState<string | undefined>(undefined);
 
   const [users, setUsers] = useState<User[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [currentUserId, setCurrentUserId] = useState<string>('user-mariana');
-
   const [incidentsData, setIncidentsData] = useState<IncidentsResponse | null>(null);
   const [orders, setOrders] = useState<SalesOrder[]>([]);
   const [invoicesData, setInvoicesData] = useState<InvoicesResponse | null>(null);
   const [receivablesData, setReceivablesData] = useState<ReceivablesResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [passwordFeedback, setPasswordFeedback] = useState<{
+    type: 'success' | 'danger';
+    text: string;
+  } | null>(null);
 
   const refreshAll = useCallback(async () => {
     try {
@@ -48,6 +58,10 @@ export const App: React.FC = () => {
       setReceivablesData(rec);
       setLoadError(null);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setCurrentUser(null);
+        return;
+      }
       setLoadError(
         err instanceof Error
           ? `Não foi possível conectar à API do SmartOrder ERP: ${err.message}`
@@ -57,24 +71,137 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void refreshAll();
-  }, [refreshAll]);
+    void api
+      .me()
+      .then((res) => {
+        setCurrentUser(res.user);
+      })
+      .catch(() => {
+        setCurrentUser(null);
+      })
+      .finally(() => {
+        setAuthChecked(true);
+      });
+  }, []);
 
-  const currentUser = users.find((u) => u.id === currentUserId) ?? users[0] ?? null;
+  useEffect(() => {
+    if (currentUser) {
+      void refreshAll();
+    }
+  }, [currentUser, refreshAll]);
 
   function handleNavigate(tab: NavTab, code?: string) {
     setFocusCode(code);
     setActiveTab(tab);
   }
 
+  async function handleLogout() {
+    try {
+      await api.logout();
+    } finally {
+      setCurrentUser(null);
+      setActiveTab('dashboard');
+      setShowPasswordModal(false);
+    }
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPasswordFeedback(null);
+    try {
+      const res = await api.changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setPasswordFeedback({ type: 'success', text: res.message });
+    } catch (err) {
+      setPasswordFeedback({
+        type: 'danger',
+        text: err instanceof ApiError ? err.message : 'Erro ao atualizar senha.',
+      });
+    }
+  }
+
+  if (!authChecked) {
+    return (
+      <div className="login-shell">
+        <div className="card">Verificando sessão...</div>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <LoginPage
+        onAuthenticated={(user) => {
+          setCurrentUser(user);
+        }}
+      />
+    );
+  }
+
   return (
     <Layout
       activeTab={activeTab}
       onSelectTab={(tab) => handleNavigate(tab)}
-      users={users}
       currentUser={currentUser}
-      onSelectUser={setCurrentUserId}
+      onLogout={() => void handleLogout()}
+      onOpenPasswordModal={() => {
+        setPasswordFeedback(null);
+        setShowPasswordModal((prev) => !prev);
+      }}
     >
+      {showPasswordModal && (
+        <section className="card" aria-label="Alterar senha do usuário autenticado">
+          <div className="card__header">
+            <h2 className="card__title">Alterar Senha — {currentUser.email}</h2>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setShowPasswordModal(false)}
+            >
+              Fechar
+            </button>
+          </div>
+          {passwordFeedback && (
+            <div
+              role="status"
+              className={`alert alert--${passwordFeedback.type}`}
+              style={{ marginBottom: 12 }}
+            >
+              {passwordFeedback.text}
+            </div>
+          )}
+          <form onSubmit={handleChangePassword} className="form-grid">
+            <div className="field">
+              <label htmlFor="pwd-current">Senha Atual</label>
+              <input
+                id="pwd-current"
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="pwd-new">Nova Senha (mín. 8 caracteres)</label>
+              <input
+                id="pwd-new"
+                type="password"
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field" style={{ justifyContent: 'flex-end' }}>
+              <button type="submit" className="btn btn--primary">
+                Salvar Nova Senha
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
       {loadError && (
         <div className="alert alert--danger">
           {loadError}

@@ -24,13 +24,25 @@ export class ApiError extends Error {
   }
 }
 
+let inMemoryToken: string | null = null;
+
+export function setAuthToken(token: string | null) {
+  inMemoryToken = token;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((init?.headers as Record<string, string>) ?? {}),
+  };
+  if (inMemoryToken) {
+    headers.Authorization = `Bearer ${inMemoryToken}`;
+  }
+
   const response = await fetch(`${API_BASE}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
+    credentials: 'include',
     ...init,
+    headers,
   });
 
   const text = await response.text();
@@ -50,8 +62,30 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  // Autenticação
+  getAuthDirectory: () => request<User[]>('/auth/directory'),
+  login: async (email: string, password: string) => {
+    const res = await request<{ accessToken: string; user: User }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    setAuthToken(res.accessToken);
+    return res;
+  },
+  logout: async () => {
+    await request('/auth/logout', { method: 'POST' });
+    setAuthToken(null);
+  },
+  me: () => request<{ user: User }>('/auth/me'),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ updated: boolean; message: string }>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
   listUsers: () => request<User[]>('/users'),
   listCustomers: () => request<Customer[]>('/customers'),
+
   listIncidents: () => request<IncidentsResponse>('/incidents'),
   getIncident: (idOrCode: string) =>
     request<SupportTicket>(`/incidents/${encodeURIComponent(idOrCode)}`),
@@ -60,7 +94,6 @@ export const api = {
     description: string;
     priority?: TicketPriority;
     category?: string;
-    requesterId: string;
     orderId?: string;
     relatedEntityType?: string;
     relatedEntityCode?: string;
@@ -73,7 +106,6 @@ export const api = {
     idOrCode: string,
     body: {
       status: TicketStatus;
-      actorId?: string;
       assigneeId?: string;
       diagnosis?: string;
       notes?: string;
@@ -83,10 +115,7 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(body),
     }),
-  addIncidentComment: (
-    idOrCode: string,
-    body: { authorId: string; body: string; internalOnly?: boolean },
-  ) =>
+  addIncidentComment: (idOrCode: string, body: { body: string; internalOnly?: boolean }) =>
     request<SupportTicket>(`/incidents/${encodeURIComponent(idOrCode)}/comments`, {
       method: 'POST',
       body: JSON.stringify(body),
@@ -97,8 +126,7 @@ export const api = {
   getOrder: (idOrCode: string) => request<SalesOrder>(`/orders/${encodeURIComponent(idOrCode)}`),
   createOrder: (body: {
     customerId: string;
-    salespersonId: string;
-    subtotalCents: number;
+    subtotalCents?: number;
     discountBps: number;
     defaultCfop?: string;
     defaultNcm?: string;
@@ -110,7 +138,7 @@ export const api = {
     }),
   decideOrder: (
     idOrCode: string,
-    body: { decision: 'APPROVE' | 'REJECT'; approverId: string; notes?: string },
+    body: { decision: 'APPROVE' | 'REJECT'; notes?: string },
   ) =>
     request<SalesOrder>(`/orders/${encodeURIComponent(idOrCode)}/decision`, {
       method: 'POST',
@@ -121,7 +149,6 @@ export const api = {
   issueInvoiceForOrder: (
     orderIdOrCode: string,
     body: {
-      actorId: string;
       idempotencyKey?: string;
       cfop?: string;
       ncm?: string;
@@ -144,7 +171,6 @@ export const api = {
   updateInvoiceFiscalData: (
     idOrNumber: string,
     body: {
-      actorId: string;
       cfop?: string;
       ncm?: string;
       customerTaxId?: string;
@@ -161,7 +187,7 @@ export const api = {
     ),
   reprocessInvoice: (
     idOrNumber: string,
-    body: { actorId: string; idempotencyKey?: string; cfop?: string; ncm?: string },
+    body: { idempotencyKey?: string; cfop?: string; ncm?: string },
   ) =>
     request<{
       simulationDisclaimer: string;
@@ -179,11 +205,7 @@ export const api = {
     request<ReceivablesResponse>(
       filter ? `/receivables?filter=${encodeURIComponent(filter)}` : '/receivables',
     ),
-  generateReceivable: (body: {
-    invoiceId: string;
-    actorId: string;
-    idempotencyKey?: string;
-  }) =>
+  generateReceivable: (body: { invoiceId: string; idempotencyKey?: string }) =>
     request<{
       receivable: Receivable;
       created: boolean;
@@ -196,7 +218,6 @@ export const api = {
   settleReceivable: (
     idOrCode: string,
     body: {
-      actorId: string;
       paymentMethod: 'PIX' | 'BOLETO' | 'TED' | 'DEPOSITO';
       paymentReference: string;
       notes?: string;

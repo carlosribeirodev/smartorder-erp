@@ -19,8 +19,8 @@ export class CreateIncidentDto {
   category?: string;
 
   @IsString()
-  @IsNotEmpty()
-  requesterId: string;
+  @IsOptional()
+  requesterId?: string;
 
   @IsString()
   @IsOptional()
@@ -58,8 +58,8 @@ export class UpdateIncidentStatusDto {
 
 export class AddIncidentCommentDto {
   @IsString()
-  @IsNotEmpty()
-  authorId: string;
+  @IsOptional()
+  authorId?: string;
 
   @IsString()
   @IsNotEmpty()

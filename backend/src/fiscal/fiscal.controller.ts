@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import { AuthenticatedUser, CurrentUser, Roles } from '../auth/auth.decorators';
 import {
   IssueInvoiceDto,
   ReprocessInvoiceDto,
@@ -20,27 +22,42 @@ export class FiscalController {
     return this.fiscalService.getInvoice(idOrNumber);
   }
 
+  @Roles(UserRole.FISCAL_ANALYST, UserRole.ERP_ADMIN)
   @Post('orders/:orderIdOrCode/issue')
   issueForOrder(
+    @CurrentUser() user: AuthenticatedUser,
     @Param('orderIdOrCode') orderIdOrCode: string,
     @Body() dto: IssueInvoiceDto,
   ) {
-    return this.fiscalService.issueForOrder(orderIdOrCode, dto);
+    return this.fiscalService.issueForOrder(orderIdOrCode, {
+      ...dto,
+      actorId: user.id,
+    });
   }
 
+  @Roles(UserRole.FISCAL_ANALYST, UserRole.ERP_ADMIN)
   @Patch(':idOrNumber/fiscal-data')
   updateFiscalData(
+    @CurrentUser() user: AuthenticatedUser,
     @Param('idOrNumber') idOrNumber: string,
     @Body() dto: UpdateFiscalDataDto,
   ) {
-    return this.fiscalService.updateFiscalData(idOrNumber, dto);
+    return this.fiscalService.updateFiscalData(idOrNumber, {
+      ...dto,
+      actorId: user.id,
+    });
   }
 
+  @Roles(UserRole.FISCAL_ANALYST, UserRole.ERP_ADMIN)
   @Post(':idOrNumber/reprocess')
   reprocessInvoice(
+    @CurrentUser() user: AuthenticatedUser,
     @Param('idOrNumber') idOrNumber: string,
     @Body() dto: ReprocessInvoiceDto,
   ) {
-    return this.fiscalService.reprocessInvoice(idOrNumber, dto);
+    return this.fiscalService.reprocessInvoice(idOrNumber, {
+      ...dto,
+      actorId: user.id,
+    });
   }
 }

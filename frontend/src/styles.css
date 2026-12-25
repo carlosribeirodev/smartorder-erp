@@ -792,6 +792,71 @@ tr.row-clickable:focus-visible {
   word-break: break-word;
 }
 
+.login-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 20px 14px;
+  background: linear-gradient(160deg, #0f1e36 0%, #193257 45%, #f4f6f9 45%);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 560px;
+  padding: 24px;
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.directory-list {
+  display: grid;
+  gap: 8px;
+}
+
+.directory-item {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+
+.directory-item:hover {
+  border-color: var(--primary);
+  background: #f5f9ff;
+}
+
+.directory-item--active {
+  border-color: var(--primary);
+  background: #edf5ff;
+}
+
+.user-session-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.user-session-bar__info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 /* Mobile / Tablet (inclui 390x844): menu compacto retrátil, sem sidebar fixa de 498px e sem overflow */
 @media (max-width: 960px) {
   .erp-shell {

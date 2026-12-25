@@ -59,7 +59,6 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
     setFeedback(null);
     try {
       const res = await api.issueInvoiceForOrder(orderCode, {
-        actorId: currentUser.id,
         idempotencyKey: `fiscal-issue-${orderCode}-v1`,
       });
       await onRefreshAll();
@@ -85,7 +84,6 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
     setFeedback(null);
     try {
       const res = await api.updateInvoiceFiscalData(selectedInvoice.number, {
-        actorId: currentUser.id,
         cfop,
         ncm,
         customerTaxId,
@@ -109,7 +107,6 @@ export const FiscalPage: React.FC<FiscalPageProps> = ({
     setFeedback(null);
     try {
       const res = await api.reprocessInvoice(selectedInvoice.number, {
-        actorId: currentUser.id,
         cfop,
         ncm,
       });

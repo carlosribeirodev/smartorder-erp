@@ -32,6 +32,8 @@ services:
       CORS_ORIGIN: http://localhost:${FRONTEND_PORT:-5173},http://127.0.0.1:${FRONTEND_PORT:-5173}
       SMARTORDER_LOCAL_LAB: "true"
       SMARTORDER_SHARED_ENV: "false"
+      AUTH_SECRET: ${AUTH_SECRET:-local_dev_auth_secret_change_me}
+      AUTH_BOOTSTRAP_PASSWORD: ${AUTH_BOOTSTRAP_PASSWORD:-SmartOrder@Local}
     ports:
       - "${BACKEND_PORT:-3001}:3001"
 

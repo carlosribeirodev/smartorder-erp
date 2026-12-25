@@ -3,11 +3,19 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { InMemoryPrismaService } from './in-memory-prisma.service';
+import { InMemoryPrismaService, TEST_USER_PASSWORD } from './in-memory-prisma.service';
 
-describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simulada -> Contas a Receber)', () => {
+describe('SmartOrder ERP - Fluxo Integrado Autenticado (Vendas -> Aprovação -> NF-e Simulada -> Contas a Receber)', () => {
   let app: INestApplication;
   let prisma: InMemoryPrismaService;
+
+  async function loginAs(email: string): Promise<string> {
+    const res = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ email, password: TEST_USER_PASSWORD })
+      .expect(200);
+    return res.body.accessToken as string;
+  }
 
   beforeEach(async () => {
     prisma = new InMemoryPrismaService();
@@ -35,7 +43,11 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
   });
 
   it('expõe os 8 chamados da Central Service Desk (INC-001..INC-008) preservando SO-1042 e SO-1043 sem spoilers', async () => {
-    const res = await request(app.getHttpServer()).get('/api/incidents').expect(200);
+    const carlosToken = await loginAs('carlos.mendes@smartdistribuidora.example');
+    const res = await request(app.getHttpServer())
+      .get('/api/incidents')
+      .set('Authorization', `Bearer ${carlosToken}`)
+      .expect(200);
 
     expect(res.body.tickets).toHaveLength(8);
     const codes = res.body.tickets.map((t: any) => t.code);
@@ -70,8 +82,8 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     // Registra comentário e atualização de status no INC-001 e verifica histórico
     const commented = await request(app.getHttpServer())
       .post('/api/incidents/INC-001/comments')
+      .set('Authorization', `Bearer ${carlosToken}`)
       .send({
-        authorId: 'user-carlos',
         body: 'Iniciando investigação do pedido SO-1042.',
       })
       .expect(201);
@@ -80,22 +92,25 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
 
     const updated = await request(app.getHttpServer())
       .patch('/api/incidents/INC-001/status')
+      .set('Authorization', `Bearer ${carlosToken}`)
       .send({
         status: 'IN_ANALYSIS',
-        actorId: 'user-carlos',
-        diagnosis: 'Verificando política de desconto aplicada ao pedido.',
+        diagnosis: 'Em análise comercial.',
       })
       .expect(200);
     expect(updated.body.status).toBe('IN_ANALYSIS');
     expect(updated.body.history.some((h: any) => h.eventType === 'STATUS_UPDATED')).toBe(true);
   });
 
-  it('aplica regra de fronteira na criação de pedidos (1000 bps aprovado vs 1001 bps pendente)', async () => {
+  it('aplica regra de fronteira na criação de pedidos (1000 bps aprovado vs 1001 bps pendente) e bloqueia autoaprovação (SoD)', async () => {
+    const marianaToken = await loginAs('mariana.souza@smartdistribuidora.example');
+    const anaToken = await loginAs('ana.costa@smartdistribuidora.example');
+
     const autoRes = await request(app.getHttpServer())
       .post('/api/orders')
+      .set('Authorization', `Bearer ${marianaToken}`)
       .send({
         customerId: 'cust-horizonte',
-        salespersonId: 'user-mariana',
         subtotalCents: 100000,
         discountBps: 1000,
       })
@@ -106,9 +121,9 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
 
     const pendingRes = await request(app.getHttpServer())
       .post('/api/orders')
+      .set('Authorization', `Bearer ${anaToken}`)
       .send({
         customerId: 'cust-horizonte',
-        salespersonId: 'user-ana', // gerente criando seu próprio pedido para testar SoD
         subtotalCents: 100000,
         discountBps: 1001,
       })
@@ -117,38 +132,45 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     expect(pendingRes.body.status).toBe('PENDING_APPROVAL');
     expect(pendingRes.body.totalCents).toBe(89990);
 
-    // Gerente Ana Paula não pode aprovar o próprio pedido (SoD)
+    // Gerente Ana Paula não pode aprovar o próprio pedido (SoD) mesmo tentando forjar approverId
     const selfApproveRes = await request(app.getHttpServer())
       .post(`/api/orders/${pendingRes.body.code}/decision`)
+      .set('Authorization', `Bearer ${anaToken}`)
       .send({
         decision: 'APPROVE',
-        approverId: 'user-ana',
+        approverId: 'user-carlos', // ignorado pelo servidor!
       })
       .expect(403);
 
     expect(selfApproveRes.body.code).toBe('SEGREGATION_OF_DUTIES_VIOLATION');
   });
 
-  it('executa o ciclo completo do SO-1042: bloqueia autoaprovação, bloqueia NF-e pendente, aprova por gerente distinto, emite NF-e e cria título vinculado', async () => {
+  it('executa o ciclo completo do SO-1042: bloqueia vendedora, bloqueia NF-e pendente, aprova por gerente distinto, emite NF-e por fiscal e cria título', async () => {
+    const marianaToken = await loginAs('mariana.souza@smartdistribuidora.example');
+    const carlosToken = await loginAs('carlos.mendes@smartdistribuidora.example');
+    const fernandaToken = await loginAs('fernanda.lima@smartdistribuidora.example');
+
     // 1. Mariana (vendedora) tenta aprovar SO-1042 -> 403
     await request(app.getHttpServer())
       .post('/api/orders/SO-1042/decision')
-      .send({ decision: 'APPROVE', approverId: 'user-mariana' })
+      .set('Authorization', `Bearer ${marianaToken}`)
+      .send({ decision: 'APPROVE' })
       .expect(403);
 
     // 2. Tentativa de emitir NF-e enquanto SO-1042 está PENDING_APPROVAL -> 409
     await request(app.getHttpServer())
       .post('/api/invoices/orders/SO-1042/issue')
-      .send({ actorId: 'user-fernanda' })
+      .set('Authorization', `Bearer ${fernandaToken}`)
+      .send({})
       .expect(409);
 
     // 3. Carlos Mendes (gerente diferente de Mariana) aprova SO-1042 -> 201
     const approveRes = await request(app.getHttpServer())
       .post('/api/orders/SO-1042/decision')
+      .set('Authorization', `Bearer ${carlosToken}`)
       .send({
         decision: 'APPROVE',
-        approverId: 'user-carlos',
-        notes: 'Aprovado excepcionalmente após análise do chamado INC-001.',
+        notes: 'Aprovado após análise do chamado INC-001.',
       })
       .expect(201);
 
@@ -157,13 +179,11 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     expect(approveRes.body.history.some((h: any) => h.eventType === 'APPROVAL_BLOCKED')).toBe(true);
     expect(approveRes.body.history.some((h: any) => h.eventType === 'ORDER_APPROVED')).toBe(true);
 
-    // 4. Fernanda emite NF-e simulada para SO-1042 -> autorizada + gera título financeiro vinculado
+    // 4. Fernanda (FISCAL_ANALYST) emite NF-e simulada -> autorizada + gera título financeiro vinculado
     const issueRes = await request(app.getHttpServer())
       .post('/api/invoices/orders/SO-1042/issue')
-      .send({
-        actorId: 'user-fernanda',
-        idempotencyKey: 'so-1042-emit-1',
-      })
+      .set('Authorization', `Bearer ${fernandaToken}`)
+      .send({ idempotencyKey: 'so-1042-emit-1' })
       .expect(201);
 
     expect(issueRes.body.idempotentReplay).toBe(false);
@@ -177,10 +197,8 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     // 5. Reprocessamento idempotente da NF-e já autorizada NÃO cria segunda nota nem segundo título
     const replayRes = await request(app.getHttpServer())
       .post(`/api/invoices/${issueRes.body.invoice.number}/reprocess`)
-      .send({
-        actorId: 'user-fernanda',
-        idempotencyKey: 'so-1042-replay-2',
-      })
+      .set('Authorization', `Bearer ${fernandaToken}`)
+      .send({ idempotencyKey: 'so-1042-replay-2' })
       .expect(201);
 
     expect(replayRes.body.idempotentReplay).toBe(true);
@@ -189,29 +207,29 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     expect(replayRes.body.receivable.id).toBe(issueRes.body.receivable.id);
   });
 
-  it('corrige rejeição fiscal da NFE-SIM-000102 (SO-1044) e reprocessa de forma idempotente gerando título único', async () => {
-    // Antes da correção, SO-1044 tem NF-e REJECTED e nenhum título
-    const before = await request(app.getHttpServer()).get('/api/orders/SO-1044').expect(200);
+  it('corrige rejeição fiscal da NFE-SIM-000102 (SO-1044) com Fernanda Lima e reprocessa de forma idempotente', async () => {
+    const fernandaToken = await loginAs('fernanda.lima@smartdistribuidora.example');
+
+    const before = await request(app.getHttpServer())
+      .get('/api/orders/SO-1044')
+      .set('Authorization', `Bearer ${fernandaToken}`)
+      .expect(200);
     expect(before.body.invoice.status).toBe('REJECTED');
     expect(before.body.invoice.rejectionCode).toBe('SEFAZ-SIM-778');
     expect(before.body.receivable).toBeNull();
 
-    // 1. Corrige NCM de 00000000 para 19059090
+    // 1. Corrige NCM
     await request(app.getHttpServer())
       .patch('/api/invoices/NFE-SIM-000102/fiscal-data')
-      .send({
-        actorId: 'user-fernanda',
-        ncm: '19059090',
-      })
+      .set('Authorization', `Bearer ${fernandaToken}`)
+      .send({ ncm: '19059090' })
       .expect(200);
 
     // 2. Reprocessa NF-e -> agora AUTHORIZED e gera título vinculado
     const reprocessRes = await request(app.getHttpServer())
       .post('/api/invoices/NFE-SIM-000102/reprocess')
-      .send({
-        actorId: 'user-fernanda',
-        idempotencyKey: 'nfe-102-fix-ncm',
-      })
+      .set('Authorization', `Bearer ${fernandaToken}`)
+      .send({ idempotencyKey: 'nfe-102-fix-ncm' })
       .expect(201);
 
     expect(reprocessRes.body.idempotentReplay).toBe(false);
@@ -223,10 +241,8 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     // 3. Reenvia reprocessamento -> idempotente, sem duplicação
     const secondReprocess = await request(app.getHttpServer())
       .post('/api/invoices/NFE-SIM-000102/reprocess')
-      .send({
-        actorId: 'user-fernanda',
-        idempotencyKey: 'nfe-102-duplicate-attempt',
-      })
+      .set('Authorization', `Bearer ${fernandaToken}`)
+      .send({ idempotencyKey: 'nfe-102-duplicate-attempt' })
       .expect(201);
 
     expect(secondReprocess.body.idempotentReplay).toBe(true);
@@ -234,13 +250,16 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     expect(prisma.receivables.filter((r) => r.orderId === 'order-so-1044')).toHaveLength(1);
   });
 
-  it('previne duplicidade de título financeiro e controla baixa em Contas a Receber (AR-000101)', async () => {
+  it('previne duplicidade de título financeiro, controla baixa em Contas a Receber e expõe histórico completo', async () => {
+    const marianaToken = await loginAs('mariana.souza@smartdistribuidora.example');
+    const rafaelToken = await loginAs('rafael.oliveira@smartdistribuidora.example');
+
     // 1. Tentativa manual de criar título duplicado com nova chave -> 409 Conflict
     const dupRes = await request(app.getHttpServer())
       .post('/api/receivables/generate')
+      .set('Authorization', `Bearer ${rafaelToken}`)
       .send({
         invoiceId: 'inv-nfe-101',
-        actorId: 'user-rafael',
         idempotencyKey: 'manual-duplicate-key-999',
       })
       .expect(409);
@@ -250,9 +269,9 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     // 2. Chamada com mesma chave de idempotência -> retorna título existente sem duplicar
     const idemRes = await request(app.getHttpServer())
       .post('/api/receivables/generate')
+      .set('Authorization', `Bearer ${rafaelToken}`)
       .send({
         invoiceId: 'inv-nfe-101',
-        actorId: 'user-rafael',
         idempotencyKey: 'receivable-inv-nfe-101',
       })
       .expect(201);
@@ -263,8 +282,8 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     // 3. Vendedora não pode dar baixa financeira -> 403
     await request(app.getHttpServer())
       .post('/api/receivables/AR-000101/settle')
+      .set('Authorization', `Bearer ${marianaToken}`)
       .send({
-        actorId: 'user-mariana',
         paymentMethod: 'PIX',
         paymentReference: 'PIX-2026-001',
       })
@@ -273,8 +292,8 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     // 4. Rafael (FINANCE_ANALYST) realiza baixa do título vencido -> 201
     const settleRes = await request(app.getHttpServer())
       .post('/api/receivables/AR-000101/settle')
+      .set('Authorization', `Bearer ${rafaelToken}`)
       .send({
-        actorId: 'user-rafael',
         paymentMethod: 'PIX',
         paymentReference: 'PIX-2026-001',
         notes: 'Recebido via conciliação bancária simulada.',
@@ -288,8 +307,8 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     // 5. Tentativa de segunda baixa no mesmo título -> 409 Conflict
     const doubleSettleRes = await request(app.getHttpServer())
       .post('/api/receivables/AR-000101/settle')
+      .set('Authorization', `Bearer ${rafaelToken}`)
       .send({
-        actorId: 'user-rafael',
         paymentMethod: 'TED',
         paymentReference: 'TED-DUPLICADO',
       })
@@ -300,6 +319,7 @@ describe('SmartOrder ERP - Fluxo Integrado (Vendas -> Aprovação -> NF-e Simula
     // 6. Histórico financeiro do título exibe criação, duplicidade e baixa
     const recDetail = await request(app.getHttpServer())
       .get('/api/receivables/AR-000101')
+      .set('Authorization', `Bearer ${rafaelToken}`)
       .expect(200);
     const eventTypes = (recDetail.body.history ?? []).map((e: any) => e.eventType);
     expect(eventTypes).toContain('RECEIVABLE_CREATED');

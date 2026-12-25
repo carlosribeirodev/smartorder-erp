@@ -113,7 +113,6 @@ export const ServiceDeskPage: React.FC<ServiceDeskPageProps> = ({
     try {
       await api.updateIncidentStatus(selected.code, {
         status: nextStatus,
-        actorId: currentUser.id,
         assigneeId: assigneeId || undefined,
         diagnosis: investigationNote,
       });
@@ -136,7 +135,6 @@ export const ServiceDeskPage: React.FC<ServiceDeskPageProps> = ({
     setFeedback(null);
     try {
       await api.addIncidentComment(selected.code, {
-        authorId: currentUser.id,
         body: commentBody.trim(),
       });
       setCommentBody('');
@@ -163,7 +161,6 @@ export const ServiceDeskPage: React.FC<ServiceDeskPageProps> = ({
         description: newDescription.trim(),
         priority: newPriority,
         category: newCategory,
-        requesterId: currentUser.id,
         orderId: newOrderId || undefined,
       });
       await onRefreshAll();

@@ -27,6 +27,8 @@ services:
       CORS_ORIGIN: ${FRONTEND_ORIGIN:?Set frontend HTTPS origin without trailing slash}
       SMARTORDER_LOCAL_LAB: "false"
       SMARTORDER_SHARED_ENV: "true"
+      AUTH_SECRET: ${AUTH_SECRET:?Set a random hex auth secret}
+      AUTH_BOOTSTRAP_PASSWORD: ${AUTH_BOOTSTRAP_PASSWORD:?Set an initial bootstrap password secret}
     expose: ["3001"]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

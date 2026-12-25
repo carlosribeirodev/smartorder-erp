@@ -6,6 +6,9 @@ import {
   TicketStatus,
   UserRole,
 } from '@prisma/client';
+import { hashPassword } from '../src/auth/password.util';
+
+export const TEST_USER_PASSWORD = 'TestPassword#2026';
 
 let seq = 1;
 function nextId(prefix: string): string {
@@ -40,6 +43,8 @@ export class InMemoryPrismaService {
     const now = new Date('2026-02-15T12:00:00.000Z');
     const daysAgo = (d: number) => new Date(now.getTime() - d * 24 * 60 * 60 * 1000);
 
+    const defaultHash = hashPassword(TEST_USER_PASSWORD);
+
     this.users = [
       {
         id: 'user-mariana',
@@ -47,6 +52,9 @@ export class InMemoryPrismaService {
         email: 'mariana.souza@smartdistribuidora.example',
         role: UserRole.SALES_REP,
         department: 'Comercial / Vendas Externas',
+        passwordHash: defaultHash,
+        isActive: true,
+        mustChangePassword: false,
         createdAt: daysAgo(30),
       },
       {
@@ -55,6 +63,9 @@ export class InMemoryPrismaService {
         email: 'carlos.mendes@smartdistribuidora.example',
         role: UserRole.SALES_MANAGER,
         department: 'Gerência Comercial',
+        passwordHash: defaultHash,
+        isActive: true,
+        mustChangePassword: false,
         createdAt: daysAgo(30),
       },
       {
@@ -63,6 +74,9 @@ export class InMemoryPrismaService {
         email: 'ana.costa@smartdistribuidora.example',
         role: UserRole.SALES_MANAGER,
         department: 'Gerência Regional de Vendas',
+        passwordHash: defaultHash,
+        isActive: true,
+        mustChangePassword: false,
         createdAt: daysAgo(30),
       },
       {
@@ -71,6 +85,9 @@ export class InMemoryPrismaService {
         email: 'fernanda.lima@smartdistribuidora.example',
         role: UserRole.FISCAL_ANALYST,
         department: 'Controladoria Fiscal (Simulada)',
+        passwordHash: defaultHash,
+        isActive: true,
+        mustChangePassword: false,
         createdAt: daysAgo(30),
       },
       {
@@ -78,7 +95,32 @@ export class InMemoryPrismaService {
         name: 'Rafael Oliveira',
         email: 'rafael.oliveira@smartdistribuidora.example',
         role: UserRole.FINANCE_ANALYST,
-        department: 'Financeiro / Contas a Receber',
+        department: 'Financeiro / Contas a Receber e Pagar',
+        passwordHash: defaultHash,
+        isActive: true,
+        mustChangePassword: false,
+        createdAt: daysAgo(30),
+      },
+      {
+        id: 'user-lucas',
+        name: 'Lucas Almeida',
+        email: 'lucas.almeida@smartdistribuidora.example',
+        role: UserRole.BUYER_STOCK,
+        department: 'Suprimentos / Compras e Estoque',
+        passwordHash: defaultHash,
+        isActive: true,
+        mustChangePassword: false,
+        createdAt: daysAgo(30),
+      },
+      {
+        id: 'user-patricia',
+        name: 'Patrícia Nogueira',
+        email: 'patricia.nogueira@smartdistribuidora.example',
+        role: UserRole.ERP_ADMIN,
+        department: 'Administração do ERP / Operações',
+        passwordHash: defaultHash,
+        isActive: true,
+        mustChangePassword: false,
         createdAt: daysAgo(30),
       },
     ];
@@ -713,7 +755,16 @@ export class InMemoryPrismaService {
 
   user = {
     findMany: async () => [...this.users].sort((a, b) => a.name.localeCompare(b.name)),
-    findUnique: async ({ where }: any) => this.users.find((u) => u.id === where.id) ?? null,
+    findUnique: async ({ where }: any) =>
+      this.users.find(
+        (u) => (where.id && u.id === where.id) || (where.email && u.email === where.email),
+      ) ?? null,
+    update: async ({ where, data }: any) => {
+      const u = this.users.find((x) => x.id === where.id);
+      if (!u) throw new Error('User not found');
+      Object.assign(u, data);
+      return u;
+    },
   };
 
   customer = {

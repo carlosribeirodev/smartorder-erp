@@ -2,8 +2,8 @@ import { IsInt, IsNotEmpty, IsOptional, IsString, Max, Min } from 'class-validat
 
 export class IssueInvoiceDto {
   @IsString()
-  @IsNotEmpty()
-  actorId: string;
+  @IsOptional()
+  actorId?: string;
 
   @IsString()
   @IsOptional()
@@ -34,8 +34,8 @@ export class IssueInvoiceDto {
 
 export class UpdateFiscalDataDto {
   @IsString()
-  @IsNotEmpty()
-  actorId: string;
+  @IsOptional()
+  actorId?: string;
 
   @IsString()
   @IsOptional()
@@ -62,8 +62,8 @@ export class UpdateFiscalDataDto {
 
 export class ReprocessInvoiceDto {
   @IsString()
-  @IsNotEmpty()
-  actorId: string;
+  @IsOptional()
+  actorId?: string;
 
   @IsString()
   @IsOptional()

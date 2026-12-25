@@ -6,9 +6,9 @@ import type { NavTab } from './DocumentFlow';
 interface LayoutProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
-  users: User[];
-  currentUser: User | null;
-  onSelectUser: (userId: string) => void;
+  currentUser: User;
+  onLogout: () => void;
+  onOpenPasswordModal: () => void;
   children: React.ReactNode;
 }
 
@@ -23,9 +23,9 @@ const NAV_ITEMS: { id: NavTab; label: string; subtitle: string }[] = [
 export const Layout: React.FC<LayoutProps> = ({
   activeTab,
   onSelectTab,
-  users,
   currentUser,
-  onSelectUser,
+  onLogout,
+  onOpenPasswordModal,
   children,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -98,9 +98,9 @@ export const Layout: React.FC<LayoutProps> = ({
           </nav>
 
           <div className="erp-sidebar__footer">
-            <div className="sim-pill">Ambiente Didático • Sem SEFAZ</div>
+            <div className="sim-pill">Ambiente Simulado • Sem SEFAZ</div>
             <p className="muted small">
-              Dados 100% fictícios inspirados em cenários de integração ERP (Vendas → Fiscal → Finanças).
+              Dados 100% fictícios para operação e testes integrados (Vendas, Fiscal, Finanças e Service Desk).
             </p>
           </div>
         </div>
@@ -109,26 +109,23 @@ export const Layout: React.FC<LayoutProps> = ({
       <div className="erp-main">
         <header className="erp-topbar">
           <div>
-            <div className="erp-topbar__eyebrow">ERP DIDÁTICO • SMARTDISTRIBUIDORA</div>
+            <div className="erp-topbar__eyebrow">SMARTORDER ERP • SMARTDISTRIBUIDORA</div>
             <h1 className="erp-topbar__headline">{activeNav?.label ?? 'SmartOrder ERP'}</h1>
           </div>
 
-          <div className="actor-switcher">
-            <label htmlFor="actor-select" className="actor-switcher__label">
-              Usuário Ativo (Simulador de Papel / SoD)
-            </label>
-            <select
-              id="actor-select"
-              className="actor-switcher__select"
-              value={currentUser?.id ?? ''}
-              onChange={(e) => onSelectUser(e.target.value)}
-            >
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name} — {roleLabel(u.role)}
-                </option>
-              ))}
-            </select>
+          <div className="user-session-bar">
+            <div className="user-session-bar__info">
+              <strong>{currentUser.name}</strong>
+              <span className="badge badge--info">{roleLabel(currentUser.role)}</span>
+            </div>
+            <div className="btn-row">
+              <button type="button" className="btn" onClick={onOpenPasswordModal}>
+                Alterar Senha
+              </button>
+              <button type="button" className="btn" onClick={onLogout}>
+                Trocar Usuário / Sair
+              </button>
+            </div>
           </div>
         </header>
 

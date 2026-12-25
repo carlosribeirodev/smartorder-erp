@@ -1,4 +1,6 @@
 import { Controller, Get, Module } from '@nestjs/common';
+import { AuthModule } from './auth/auth.module';
+import { Public } from './auth/auth.decorators';
 import { ERP_RULES } from './common/constants/erp-rules';
 import { FinanceModule } from './finance/finance.module';
 import { FiscalModule } from './fiscal/fiscal.module';
@@ -9,6 +11,7 @@ import { UsersModule } from './users/users.module';
 
 @Controller('health')
 class HealthController {
+  @Public()
   @Get()
   health() {
     return {
@@ -24,6 +27,7 @@ class HealthController {
 @Module({
   imports: [
     PrismaModule,
+    AuthModule,
     UsersModule,
     IncidentsModule,
     OrdersModule,

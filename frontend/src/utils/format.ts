@@ -44,6 +44,10 @@ export function roleLabel(role: UserRole): string {
       return 'Analista Fiscal';
     case 'FINANCE_ANALYST':
       return 'Analista Financeiro';
+    case 'BUYER_STOCK':
+      return 'Compras & Estoque';
+    case 'ERP_ADMIN':
+      return 'Administrador ERP';
   }
 }
 

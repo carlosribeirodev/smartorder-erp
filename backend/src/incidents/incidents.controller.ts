@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { TicketPriority, TicketStatus } from '@prisma/client';
+import { AuthenticatedUser, CurrentUser } from '../auth/auth.decorators';
 import {
   AddIncidentCommentDto,
   CreateIncidentDto,
@@ -27,17 +28,34 @@ export class IncidentsController {
   }
 
   @Post()
-  createIncident(@Body() dto: CreateIncidentDto) {
-    return this.incidentsService.createIncident(dto);
+  createIncident(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateIncidentDto) {
+    return this.incidentsService.createIncident({
+      ...dto,
+      requesterId: user.id,
+    });
   }
 
   @Patch(':idOrCode/status')
-  updateStatus(@Param('idOrCode') idOrCode: string, @Body() dto: UpdateIncidentStatusDto) {
-    return this.incidentsService.updateStatus(idOrCode, dto);
+  updateStatus(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('idOrCode') idOrCode: string,
+    @Body() dto: UpdateIncidentStatusDto,
+  ) {
+    return this.incidentsService.updateStatus(idOrCode, {
+      ...dto,
+      actorId: user.id,
+    });
   }
 
   @Post(':idOrCode/comments')
-  addComment(@Param('idOrCode') idOrCode: string, @Body() dto: AddIncidentCommentDto) {
-    return this.incidentsService.addComment(idOrCode, dto);
+  addComment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('idOrCode') idOrCode: string,
+    @Body() dto: AddIncidentCommentDto,
+  ) {
+    return this.incidentsService.addComment(idOrCode, {
+      ...dto,
+      authorId: user.id,
+    });
   }
 }

@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import { AuthenticatedUser, CurrentUser, Roles } from '../auth/auth.decorators';
 import { GenerateReceivableDto, SettleReceivableDto } from './dto/finance.dto';
 import { FinanceService } from './finance.service';
 
@@ -16,13 +18,28 @@ export class FinanceController {
     return this.financeService.getReceivable(idOrCode);
   }
 
+  @Roles(UserRole.FINANCE_ANALYST, UserRole.FISCAL_ANALYST, UserRole.SALES_MANAGER, UserRole.ERP_ADMIN)
   @Post('generate')
-  generateReceivable(@Body() dto: GenerateReceivableDto) {
-    return this.financeService.generateReceivableManual(dto);
+  generateReceivable(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: GenerateReceivableDto,
+  ) {
+    return this.financeService.generateReceivableManual({
+      ...dto,
+      actorId: user.id,
+    });
   }
 
+  @Roles(UserRole.FINANCE_ANALYST, UserRole.SALES_MANAGER, UserRole.ERP_ADMIN)
   @Post(':idOrCode/settle')
-  settleReceivable(@Param('idOrCode') idOrCode: string, @Body() dto: SettleReceivableDto) {
-    return this.financeService.settleReceivable(idOrCode, dto);
+  settleReceivable(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('idOrCode') idOrCode: string,
+    @Body() dto: SettleReceivableDto,
+  ) {
+    return this.financeService.settleReceivable(idOrCode, {
+      ...dto,
+      actorId: user.id,
+    });
   }
 }

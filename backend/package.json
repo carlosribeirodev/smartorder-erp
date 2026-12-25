@@ -15,6 +15,7 @@
     "lab:reset": "tsx scripts/lab-manage.ts reset",
     "lab:001": "tsx scripts/lab-manage.ts 001",
     "lab:002": "tsx scripts/lab-manage.ts 002",
+    "auth:set-password": "tsx scripts/set-password.ts",
     "test": "jest",
     "test:cov": "jest --coverage"
   },

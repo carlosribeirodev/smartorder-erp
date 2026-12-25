@@ -6,9 +6,10 @@ export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
   async listUsers() {
-    return this.prisma.user.findMany({
+    const users = await this.prisma.user.findMany({
       orderBy: { name: 'asc' },
     });
+    return users.map(({ passwordHash: _ignored, ...safe }: any) => safe);
   }
 
   async listCustomers() {

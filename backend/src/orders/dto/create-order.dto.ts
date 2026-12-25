@@ -43,8 +43,8 @@ export class CreateOrderDto {
   customerId: string;
 
   @IsString()
-  @IsNotEmpty()
-  salespersonId: string;
+  @IsOptional()
+  salespersonId?: string;
 
   @IsInt()
   @Min(0)

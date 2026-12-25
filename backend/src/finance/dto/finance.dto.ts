@@ -6,8 +6,8 @@ export class GenerateReceivableDto {
   invoiceId: string;
 
   @IsString()
-  @IsNotEmpty()
-  actorId: string;
+  @IsOptional()
+  actorId?: string;
 
   @IsString()
   @IsOptional()
@@ -20,8 +20,8 @@ export class GenerateReceivableDto {
 
 export class SettleReceivableDto {
   @IsString()
-  @IsNotEmpty()
-  actorId: string;
+  @IsOptional()
+  actorId?: string;
 
   @IsIn(['PIX', 'BOLETO', 'TED', 'DEPOSITO'])
   paymentMethod: 'PIX' | 'BOLETO' | 'TED' | 'DEPOSITO';

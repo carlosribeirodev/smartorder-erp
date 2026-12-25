@@ -119,7 +119,7 @@ export class IncidentsService {
     return ticket;
   }
 
-  async createIncident(dto: CreateIncidentDto) {
+  async createIncident(dto: CreateIncidentDto & { requesterId: string }) {
     const requester = await this.prisma.user.findUnique({ where: { id: dto.requesterId } });
     if (!requester) {
       throw new NotFoundException(`Solicitante "${dto.requesterId}" não encontrado.`);
@@ -222,7 +222,7 @@ export class IncidentsService {
     return updated;
   }
 
-  async addComment(idOrCode: string, dto: AddIncidentCommentDto) {
+  async addComment(idOrCode: string, dto: AddIncidentCommentDto & { authorId: string }) {
     const existing = await this.prisma.supportTicket.findFirst({
       where: { OR: [{ id: idOrCode }, { code: idOrCode }] },
     });

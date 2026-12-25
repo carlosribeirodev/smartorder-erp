@@ -5,8 +5,8 @@ export class DecideOrderDto {
   decision: 'APPROVE' | 'REJECT';
 
   @IsString()
-  @IsNotEmpty()
-  approverId: string;
+  @IsOptional()
+  approverId?: string;
 
   @IsString()
   @IsOptional()

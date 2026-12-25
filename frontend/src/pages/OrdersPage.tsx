@@ -81,7 +81,6 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
     try {
       const created = await api.createOrder({
         customerId: newCustomerId,
-        salespersonId: currentUser.id,
         subtotalCents: parsedSubtotalCents,
         discountBps: parsedDiscountBps,
         defaultCfop: newCfop,
@@ -111,7 +110,6 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
     try {
       const updated = await api.decideOrder(selectedDetail.code, {
         decision,
-        approverId: currentUser.id,
         notes: decisionNotes || undefined,
       });
       setSelectedDetail(updated);
@@ -138,7 +136,6 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
     setFeedback(null);
     try {
       const res = await api.issueInvoiceForOrder(selectedDetail.code, {
-        actorId: currentUser.id,
         idempotencyKey: `ui-issue-${selectedDetail.code}-v1`,
       });
       await onRefreshAll();

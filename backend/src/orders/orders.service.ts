@@ -81,7 +81,7 @@ export class OrdersService {
     return order;
   }
 
-  async createOrder(dto: CreateOrderDto) {
+  async createOrder(dto: CreateOrderDto & { salespersonId: string }) {
     const [customer, salesperson] = await Promise.all([
       this.prisma.customer.findUnique({ where: { id: dto.customerId } }),
       this.prisma.user.findUnique({ where: { id: dto.salespersonId } }),
@@ -186,7 +186,7 @@ export class OrdersService {
     return created;
   }
 
-  async decideOrder(idOrCode: string, dto: DecideOrderDto) {
+  async decideOrder(idOrCode: string, dto: DecideOrderDto & { approverId: string }) {
     const order = await this.prisma.salesOrder.findFirst({
       where: {
         OR: [{ id: idOrCode }, { code: idOrCode }],

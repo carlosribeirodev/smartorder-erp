@@ -53,7 +53,6 @@ export const FinancePage: React.FC<FinancePageProps> = ({
     setFeedback(null);
     try {
       const updated = await api.settleReceivable(selected.code, {
-        actorId: currentUser.id,
         paymentMethod,
         paymentReference,
         notes: settleNotes || undefined,
@@ -81,7 +80,6 @@ export const FinancePage: React.FC<FinancePageProps> = ({
     try {
       const res = await api.generateReceivable({
         invoiceId: selected.invoiceId,
-        actorId: currentUser.id,
         idempotencyKey:
           mode === 'SAME_KEY'
             ? selected.idempotencyKey
