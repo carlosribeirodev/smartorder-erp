@@ -1,28 +1,33 @@
-# Mapeamento Didático (Inspiração SAP) e Lacunas da Fatia 1
+# Mapeamento Arquitetural (Inspiração ERP/SAP) e Limitações Conhecidas
 
-Este documento relaciona os conceitos implementados no **SmartOrder ERP** com problemas clássicos de integração em ambientes ERP/SAP, deixando explícito o que foi modelado e o que ficou fora do escopo desta primeira fatia.
+Este documento relaciona os módulos implementados no **SmartOrder ERP** com processos corporativos clássicos de sistemas ERP/SAP e explicita o escopo simulado.
 
 ## 1. Paralelos Funcionais
 
-| Módulo SmartOrder ERP | Inspiração em Fluxos SAP | Problema Real Simulado |
+| Módulo SmartOrder ERP | Referência em Fluxos ERP/SAP | Escopo Implementado |
 | --- | --- | --- |
-| **Pedidos & Alçada (`SO-1042` vs `SO-1043`)** | SAP SD (`VA01`/`VA02`) + Release Strategy / Workflow | Diferença de fronteira (`1000 bps` vs `1001 bps`) causando retenção de pedido e abertura de chamado (`INC-001`) pelo usuário comercial. |
-| **Segregação de Funções (SoD)** | SAP GRC Access Control / Workflow | Impedir que o próprio criador/vendedor aprove o desconto do pedido, com evidência de auditoria (`APPROVAL_BLOCKED`, `ORDER_APPROVED`). |
-| **Nota Fiscal Simulada** | SAP SD → NF-e (`J1B3N` / GRC NF-e) | Rejeição fiscal por dado mestre incorreto (ex.: NCM `00000000` → `SEFAZ-SIM-778`), correção controlada do documento rejeitado e reprocessamento sem duplicar nota ou faturamento. |
-| **Contas a Receber** | SAP FI-AR (`FBL5N` / `F-28`) | Rastreabilidade Pedido ↔ Nota ↔ Título, controle de vencimento/atraso, baixa financeira e bloqueio contra títulos ou baixas duplicadas após retentativas de integração. |
+| **Vendas & Aprovações** | SAP SD (`VA01`/`VA02`) + Release Strategy | Precificação exata em centavos e pontos-base (`bps`), itens com SKU/NCM/CFOP, alçada comercial e Segregação de Funções (SoD) com trilha de auditoria. |
+| **Nota Fiscal Simulada** | SAP SD → NF-e (`J1B3N` / GRC) | Validação fiscal simulada (CFOP, NCM, CNPJ, IE), histórico de tentativas, correção controlada e reprocessamento idempotente. |
+| **Contas a Receber** | SAP FI-AR (`FBL5N` / `F-28`) | Rastreabilidade Pedido ↔ NF-e ↔ Título, detecção de vencidos, prevenção de duplicidade, liquidação e histórico financeiro completo. |
+| **Cadastros & Estoque** | SAP MM (`MM03` / `MMBE` / `MIGO`) | Clientes, produtos, fornecedores, saldos físico/reservado/disponível, reserva na venda, baixa na autorização fiscal e entrada no recebimento de compras. |
+| **Compras & Contas a Pagar** | SAP MM/FI-AP (`ME21N` / `MIGO` / `FBL1N`) | Pedidos de compra, aprovação com SoD, recebimento integrado ao estoque e geração idempotente de títulos a pagar. |
+| **Monitor de Integrações Simulado** | SAP PI/PO / Integration Suite / Outbox | Filas simuladas, payloads JSON/XML, `correlationId`, retentativas, Dead-Letter Queue (`DEAD_LETTER`), reprocessamento idempotente e logs estruturados. |
+| **Central Service Desk** | ITSM / Solution Manager | Gestão de incidentes (`INC-001`..`INC-008`) com prioridade, solicitante, anexos fictícios, comentários e histórico de atendimento. |
 
 ## 2. Garantias Implementadas no Banco e na API
 
-- **Precisão monetária:** Todos os valores são armazenados e calculados em **centavos inteiros** e **pontos-base (`bps`)**, evitando desvios de ponto flutuante (`100000 * 1001 / 10000 = 10010` → total `89990` = R$ 899,90).
-- **Chaves de unicidade no PostgreSQL (`schema.prisma`):**
+- **Precisão monetária:** Valores em **centavos inteiros** e percentuais em **pontos-base (`bps`)**.
+- **Unicidade relacional no PostgreSQL (`schema.prisma`):**
   - `SimulatedInvoice.orderId @unique` e `SimulatedInvoice.idempotencyKey @unique`
   - `Receivable.orderId @unique`, `Receivable.invoiceId @unique` e `Receivable.idempotencyKey @unique`
-- **Trilha de auditoria (`OrderHistory` e `InvoiceAttempt`):** Todas as transições relevantes e tentativas bloqueadas ficam registradas em ordem cronológica.
+  - `Payable.purchaseOrderId @unique` e `Payable.idempotencyKey @unique`
+  - `IntegrationMessage.idempotencyKey @unique`
+- **Autorização no servidor:** Todas as operações autenticadas validam papel empresarial e SoD diretamente no backend, derivando o ator da sessão assinada.
 
-## 3. Lacunas Conhecidas e Próximas Fatias Sugeridas
+## 3. Limitações Conhecidas
 
-1. **Autenticação e RBAC real (JWT/OIDC):** Substituir o seletor didático de `actorId` por autenticação real com sessão e claims verificadas no backend.
-2. **Testes automatizados contra PostgreSQL real em CI:** Adicionar workflow GitHub Actions com service container `postgres:16` executando `prisma migrate deploy`, `prisma:seed` e testes E2E diretamente no PostgreSQL (atualmente a suíte E2E local usa `InMemoryPrismaService` para rodar de forma determinística mesmo sem Docker).
-3. **Baixa parcial, estorno e cancelamento fiscal:** Suportar pagamentos parciais, cálculo de juros/multa de mora, estorno de baixa e cancelamento de NF-e simulada com estorno do título.
-4. **Outbox Pattern / Filas de Integração:** Desacoplar a autorização fiscal da geração do título via tabela Outbox + worker idempotente para ensinar resiliência assíncrona.
-5. **Catálogo de Produtos e Estoque:** Evoluir itens de pedido para consumir cadastro de produtos com NCM padrão e reserva de estoque.
+1. **Sem emissão fiscal real:** Não há integração com a SEFAZ, assinatura digital A1/A3, DANFE oficial ou motor tributário completo (ICMS-ST, IPI, PIS/COFINS, Reforma Tributária).
+2. **Sem integração bancária ou contábil completa (FI-GL):** As liquidações de Contas a Receber e Contas a Pagar são totais (sem baixa parcial, juros/multa automática, estorno ou partidas dobradas em razão contábil).
+3. **Sem cancelamento ou carta de correção de NF-e autorizada:** O ciclo fiscal cobre emissão, rejeição corrigível e reprocessamento idempotente.
+4. **Broker de mensageria simulado em banco:** O Monitor de Integrações persiste filas, retentativas e DLQ no PostgreSQL sem depender de RabbitMQ/Kafka externos, mantendo a pilha enxuta para execução local via Docker Compose.
+5. **Suíte E2E local com Prisma em memória:** Os testes Jest/Supertest executam contra `InMemoryPrismaService` para rodarem de forma rápida e determinística sem depender de banco externo; recomenda-se executar também a validação contra PostgreSQL real via Docker Compose.

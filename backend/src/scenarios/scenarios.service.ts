@@ -193,7 +193,7 @@ export class ScenariosService {
   }
 
   /**
-   * Avalia o estado operacional real dos desafios sem expor passo a passo, dicas ou gabaritos.
+   * Avalia o estado operacional real das verificações de conclusão a partir dos documentos atuais.
    */
   async evaluateChallenges() {
     const [so1042, so1043, nfe102, ar101, po2002, prodBeb, int007] = await Promise.all([
